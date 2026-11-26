@@ -3,7 +3,7 @@
 //
 //   npm run clips                  (in app/: everything, into site/hero/clips)
 //   node demo/segments/record.mjs [--if-changed] [--jobs 3] [--codecs hevc,h264]
-//        [--out DIR] [--work DIR] [--phase all|plan|record|encode] [--keep]
+//        [--out DIR] [--work DIR] [--phase all|plan|record|encode|parts] [--keep]
 //
 // --if-changed  does nothing when the app, the demo and this script are as
 //               they were for the clips already there (their hash is in the
@@ -18,6 +18,10 @@
 //               encoded on a machine of its own; a last --phase encode with
 //               every file there encodes nothing more and writes the rest.
 // --profile     with --part: where each frame's time goes, every 60 frames.
+// --gpu         with the plan: record with Chrome drawing on the Mac's GPU,
+//               where it can (about twice as fast; not quite the same pixels).
+// --phase parts --jobs N: how to split the recording between N machines
+//               at once (GitHub's Macs), as JSON. See README.md.
 // --print-source  prints the hash of what the clips are made from, and stops.
 // --work        where the build, the plan, the lossless masters and the
 //               logs go (default: the system's temp folder). The masters let
@@ -213,9 +217,30 @@ const CHROME = process.env.CHROMIUM || (fs.existsSync(MAC_CHROME) ? MAC_CHROME :
 // emulated: a 2x capture of an emulated 2x page is drawn again at that scale
 // for each capture, two to three times slower, for the same picture.
 const NATIVE = !!args.part;
+// With --gpu at the plan, drawn by the Mac's GPU (Metal), where Chrome has
+// one: each capture costs about half what it does in Chrome's software
+// renderer (its headless default). The two don't draw quite the same pixels
+// (the controller, tipped back in 3D, most: the edge of its top a few pixels
+// lower), so the plan says which one every part uses: the plan's Mac finds
+// out (gpuOf), and a part on a Mac that draws otherwise stops rather than
+// record a set that doesn't join up.
+const GPU_ARGS = ['--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'];
+/** What draws WebGL in a page: the GPU's name, or null for software or none. */
+const rendererOf = (page) => page.evaluate(() => {
+  const gl = document.createElement('canvas').getContext('webgl');
+  const r = gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+  return r && !/swiftshader|software|llvmpipe/i.test(r) ? r : null;
+});
+async function gpuOf() {
+  const b = await chromium.launch({ executablePath: CHROME, args: GPU_ARGS });
+  try {
+    const p = await b.newPage();
+    return await rendererOf(p);
+  } finally { await b.close(); }
+}
 // (Started when first needed: encoding a slice needs no browser.)
 let browser = null;
-const launch = async () => (browser ??= await chromium.launch({ executablePath: CHROME, args: NATIVE ? [`--force-device-scale-factor=${SCALE}`, `--window-size=${W},${920 + +(process.env.REC_WINDOW_EXTRA ?? 87)}`] : [] }));
+const launch = async () => (browser ??= await chromium.launch({ executablePath: CHROME, args: NATIVE ? [...(plan.gpu ? GPU_ARGS : []), `--force-device-scale-factor=${SCALE}`, `--window-size=${W},${920 + +(process.env.REC_WINDOW_EXTRA ?? 87)}`] : [] }));
 
 async function open(mode, plan, scale = SCALE) {
   const ctx = await (await launch()).newContext(NATIVE && scale === SCALE ? { viewport: null } : { viewport: { width: W, height: 920 }, deviceScaleFactor: scale });
@@ -236,8 +261,12 @@ async function open(mode, plan, scale = SCALE) {
 /** Plays a hand until the script marks step `steps`; returns the log. */
 async function play(mode, plan, steps) {
   const run = await open(mode, plan, 1);
-  const f = await run.until(steps);
-  if (f >= 1e9) throw new Error(`${mode}: the script never got to step ${steps}`);
+  // (`steps` may be a function: how far to go, which can come down meanwhile.)
+  const to = typeof steps === 'function' ? steps : () => steps;
+  for (let k = 0; k < to(); ) {
+    k = Math.min(k + 5, to());
+    if ((await run.until(k)) >= 1e9) throw new Error(`${mode}: the script never got to step ${k}`);
+  }
   const l = await run.marks();
   if (run.errors.length) console.warn(`${mode}: page errors: ${run.errors.join('; ')}`);
   await run.ctx.close();
@@ -277,8 +306,20 @@ const toFrame = (ms) => Math.round(ms / FRAME) * FRAME;
 const planFile = path.join(WORK, 'plan.json');
 let plan;
 if (PHASE === 'all' || PHASE === 'plan') {
-  // How many steps make the cycle, and where it starts, from a first run.
-  const probe = (await play('mouse', null, 140)).filter((e) => e.type === 'mark');
+  // How many steps make the cycle, and where it starts, from a first run
+  // (far enough for two cycles). Meanwhile the other hand plays as far as
+  // the first round needs, once that's known: the first round's runs.
+  let need = 140;
+  const [probeLog, controllerLog] = await Promise.all([
+    play('mouse', null, 140).then((l) => {
+      const s = l.filter((e) => e.type === 'mark').map((m, i) => (m.name === 'sync' ? i : -1)).filter((i) => i >= 0);
+      need = s[LOOP_FROM_MIX + CYCLE_MIXES] + 1;
+      return l;
+    }),
+    play('controller', null, () => need),
+  ]);
+  const first = { mouse: probeLog, controller: controllerLog };
+  const probe = probeLog.filter((e) => e.type === 'mark');
   const mixStarts = probe.map((m, i) => (m.name === 'sync' ? i : -1)).filter((i) => i >= 0);
   const from = mixStarts[LOOP_FROM_MIX];
   const until = mixStarts[LOOP_FROM_MIX + CYCLE_MIXES];
@@ -299,7 +340,7 @@ if (PHASE === 'all' || PHASE === 'plan') {
     if (round > 8) throw new Error('the hands never lined up, or the cycle never came round');
     const runs = {};
     const logs = {};
-    await Promise.all(MODES.map(async (m) => { logs[m] = await play(m, last, N); runs[m] = stepsOf(logs[m], last, m, N); }));
+    await Promise.all(MODES.map(async (m) => { logs[m] = round ? await play(m, last, N) : first[m]; runs[m] = stepsOf(logs[m], last, m, N); }));
     const nm = runs.mouse.map((s) => s.name).join();
     if (nm !== runs.controller.map((s) => s.name).join()) throw new Error(`the hands play different steps: ${nm} / ${runs.controller.map((s) => s.name)}`);
     if (last) {
@@ -365,6 +406,8 @@ if (PHASE === 'all' || PHASE === 'plan') {
     log(`round ${round}: planned`);
   }
   plan = last;
+  plan.gpu = args.gpu ? await gpuOf().catch(() => null) : null;
+  log(`recording draws with ${plan.gpu ?? 'software'}`);
   fs.writeFileSync(planFile, JSON.stringify(plan, null, 1));
 } else plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
 
@@ -427,8 +470,12 @@ async function recordPart(mode, a, b) {
     vp = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
   }
   if (vp.join() !== `${W},920,${SCALE}`) throw new Error(`the window came out ${vp.join()}, not ${W} x 920 at ${SCALE}x`);
+  const gpu = await rendererOf(page);
+  if (gpu !== (plan.gpu ?? null)) throw new Error(`this Mac draws with ${gpu ?? 'software'}, the plan's with ${plan.gpu ?? 'software'}: the parts wouldn't join up`);
+  log(`drawing with ${gpu ?? 'software'}`);
   // To the part's first step, without capturing.
-  await run.until(a);
+  const t = performance.now();
+  log(`to step ${a}: ${await run.until(a)} frames in ${((performance.now() - t) / 1000).toFixed(1)} s`);
   // The controller's box at rest, with room for its shadow, on whole device pixels.
   const box = await page.evaluate((scale) => {
     const r = document.querySelector('.desk .hw').getBoundingClientRect();
@@ -465,8 +512,20 @@ async function recordPart(mode, a, b) {
   let tl = null;
   const timelines = {};
   const open1 = (k) => Object.fromEntries(layers.map(([l]) => [l, encoder(masterOf(mode, k, l), MASTER)]));
+  // What each capture leaves out (the rest of the page shows as it is).
+  const only = {
+    // The controller alone: with the controller hand's fingertip on it,
+    // without the mouse's arrow.
+    ctl: `.app-host, svg.links${mode === 'mouse' ? ', .ss-cursor' : ''} { visibility: hidden !important; }`,
+    // The app alone, flat; and in the mouse hand with the arrow too.
+    app: '.desk, .ss-cursor, svg.links { visibility: hidden !important; } .app-host { transform: none !important; }',
+    appc: '.desk, svg.links { visibility: hidden !important; } .app-host { transform: none !important; }',
+  };
+  // (Each page call does what it can at once: a call costs a few ms.)
+  let now = await page.evaluate(() => performance.now());
+  let shots = 0;
+  let t0 = null;
   for (;;) {
-    const now = await page.evaluate(() => performance.now());
     while (k < b && now >= bounds[k + 1] - 0.5) {
       if (enc) {
         await Promise.all(Object.values(enc).map((e) => e.end()));
@@ -480,12 +539,13 @@ async function recordPart(mode, a, b) {
     // Recorded already, by an earlier run: on to the next step without capturing.
     if (k < b && !enc && fs.existsSync(path.join(WORK, `timeline-${mode}-${k}.json`))) {
       await run.until(k + 1);
+      now = await page.evaluate(() => performance.now());
       continue;
     }
     if (k >= b) {
       // The next boundary too (the next part's first frame, or the next
       // cycle's): to compare.
-      await hide('.desk, .ss-cursor, svg.links { visibility: hidden !important; } .app-host { transform: none !important; }');
+      await hide(only.app);
       fs.writeFileSync(path.join(boundsDir, `${mode}-${b}-end.png`), Buffer.from(await shot({ x: 0, y: 0, width: W, height: H }, mode === 'mouse' ? 1 / SCALE : 1), 'base64'));
       break;
     }
@@ -498,7 +558,8 @@ async function recordPart(mode, a, b) {
     // box, as the controller's clip has it; the app's flat, as the app's clip
     // has it (measured below); and where on each ring the line meets it.
     // The page draws each line from its rings, wherever it puts the clips.
-    const t = await timed('lines', page.evaluate((box) => {
+    // Then the page as the controller's capture has it.
+    const t = await timed('lines', page.evaluate(([box, css]) => {
       const h = document.getElementById('hero').getBoundingClientRect();
       const rect = (m) => { const r = m.getBoundingClientRect(); return [r.left - h.left, r.top - h.top, r.width, r.height]; };
       const marks = [...document.querySelectorAll('.link-mark')];
@@ -515,41 +576,126 @@ async function recordPart(mode, a, b) {
         }
         return l;
       });
-      return { level: Math.round(window.__level * 1000) / 1000, links };
-    }, box));
+      const level = Math.round(window.__level * 1000) / 1000;
+      document.getElementById('rec-hide').textContent = css;
+      return { level, links };
+    }, [box, only.ctl]));
     tl.level[f] = t.level;
     tl.links[f] = t.links.length ? t.links : 0;
-    // The controller alone: with the controller hand's fingertip on it,
-    // without the mouse's arrow.
-    await hide(`.app-host, svg.links${mode === 'mouse' ? ', .ss-cursor' : ''} { visibility: hidden !important; }`);
-    await timed('write', enc.ctl.write(Buffer.from(await timed('shot ctl', shot(box)), 'base64')));
-    // The app alone, flat; and in the mouse hand with the arrow too. (The
-    // mouse hand's flat one is its twin, only ever played at 1x: taken at 1x.)
-    await hide('.desk, .ss-cursor, svg.links { visibility: hidden !important; } .app-host { transform: none !important; }');
-    // (The app's ring, flat.)
-    if (t.links.some((l) => l[5])) {
-      const at = await page.evaluate(() => {
-        const h = document.getElementById('hero').getBoundingClientRect();
-        const m = [...document.querySelectorAll('.link-mark')].find((e) => e.closest('.app-host'));
-        const r = m?.getBoundingClientRect();
-        return r && [r.left - h.left, r.top - h.top, r.width, r.height].map((v) => Math.round(v * 10) / 10);
-      });
-      for (const l of t.links) if (l[5]) { if (at) l[5].push(...at); else l.length = 5; }
-    }
+    // (Into the masters while the next capture is taken.)
+    const writes = [];
+    writes.push(enc.ctl.write(Buffer.from(await timed('shot ctl', shot(box)), 'base64')));
+    // The app: the page as its capture has it, and the app's ring, flat.
+    const ring = t.links.some((l) => l[5]);
+    const at = await timed('hide', page.evaluate(([css, ring]) => {
+      document.getElementById('rec-hide').textContent = css;
+      if (!ring) return null;
+      const h = document.getElementById('hero').getBoundingClientRect();
+      const m = [...document.querySelectorAll('.link-mark')].find((e) => e.closest('.app-host'));
+      const r = m?.getBoundingClientRect();
+      return r && [r.left - h.left, r.top - h.top, r.width, r.height].map((v) => Math.round(v * 10) / 10);
+    }, [only.app, ring]));
+    if (ring) for (const l of t.links) if (l[5]) { if (at) l[5].push(...at); else l.length = 5; }
+    // (The mouse hand's flat one is its twin, only ever played at 1x: taken at 1x.)
     const flat = Buffer.from(await timed('shot app', shot({ x: 0, y: 0, width: W, height: H }, mode === 'mouse' ? 1 / SCALE : 1)), 'base64');
-    await timed('write', enc.app.write(flat));
+    writes.push(enc.app.write(flat));
     if (f === 0) fs.writeFileSync(path.join(boundsDir, `${mode}-${k}.png`), flat);
     if (mode === 'mouse') {
-      await hide('.desk, svg.links { visibility: hidden !important; } .app-host { transform: none !important; }');
-      await timed('write', enc.appc.write(Buffer.from(await timed('shot app+cursor', shot({ x: 0, y: 0, width: W, height: H })), 'base64')));
+      await hide(only.appc);
+      writes.push(enc.appc.write(Buffer.from(await timed('shot app+cursor', shot({ x: 0, y: 0, width: W, height: H })), 'base64')));
     }
-    await hide('');
-    if (f % 60 === 0) log(`${mode} step ${k} frame ${f}/${frames(k)}`, args.profile ? JSON.stringify(Object.fromEntries(Object.entries(spent).map(([x, v]) => [x, Math.round(v)]))) : '');
-    await timed('step', run.step());
+    // (--profile: and the frames so far, and their time in all.)
+    shots++;
+    t0 ??= performance.now();
+    if (f % 60 === 0) log(`${mode} step ${k} frame ${f}/${frames(k)}`, args.profile ? JSON.stringify({ frames: shots, all: Math.round(performance.now() - t0), ...Object.fromEntries(Object.entries(spent).map(([x, v]) => [x, Math.round(v)])) }) : '');
+    // The whole page again, and the next frame.
+    [now] = await Promise.all([
+      timed('step', page.evaluate(async () => {
+        document.getElementById('rec-hide').textContent = '';
+        await window.__stageshow.clock.step(1);
+        return performance.now();
+      })),
+      timed('write', Promise.all(writes)),
+    ]);
   }
+  if (args.profile) log('in all', JSON.stringify({ frames: shots, all: Math.round(performance.now() - t0), ...Object.fromEntries(Object.entries(spent).map(([x, v]) => [x, Math.round(v)])) }));
   if (run.errors.length) console.warn(`${mode}: page errors: ${run.errors.join('; ')}`);
   fs.writeFileSync(path.join(WORK, `part-${mode}-${a}.json`), JSON.stringify(info));
   await run.ctx.close();
+}
+
+// --phase parts --jobs N: how a run on GitHub splits the recording (and
+// the encoding) between N Macs at once, as JSON. Each Mac gets steps of
+// about the same cost, in recorded mouse frames: a frame costs its hand's
+// COST; starting a range, START (Chrome, the page) and FF a frame before it
+// (replayed without capturing to get there). So a Mac may record the end of
+// one hand and the start of the other, one after the other; and each Mac's
+// masters are encoded in up to ENC slices, a Linux runner each.
+if (PHASE === 'parts') {
+  // (Measured: GitHub's Macs in software, a mouse frame about 1 s, a
+  // controller one 0.85 s, a replayed one 10 ms, 40 s to the first; with the
+  // GPU, here, a mouse frame half that, the controller's 0.65 of it.)
+  const COST = plan.gpu ? { mouse: 1, controller: 0.7 } : { mouse: 1, controller: 0.85 };
+  const FF = plan.gpu ? 0.03 : 0.01;
+  const START = plan.gpu ? 80 : 40;
+  // (At most 4: the workflow uploads four slices a Mac.)
+  const ENC = Math.max(1, Math.min(4, +(args.enc ?? 4)));
+  const MACS = Math.max(1, Math.min(5, JOBS));
+  const units = MODES.flatMap((mode) => STEPS.map((k) => ({ mode, k, cost: frames(k) * COST[mode] })));
+  // (The frames before step k, replayed to get there.)
+  const ff = (k) => START + (bounds[k] / FRAME) * FF;
+  const fit = (cap) => {
+    const jobs = [];
+    let cur = null;
+    for (const u of units) {
+      const start = !cur || cur.last.mode !== u.mode || cur.last.k !== u.k - 1;
+      const add = u.cost + (start ? ff(u.k) : 0);
+      if (!cur || (cur.cost + add > cap && cur.cost > 0)) {
+        cur = { ranges: [], cost: 0, last: null };
+        jobs.push(cur);
+      }
+      const c = cur.cost === 0 ? u.cost + ff(u.k) : add;
+      const r = cur.ranges.at(-1);
+      if (r && r.mode === u.mode && r.b === u.k) r.b++;
+      else cur.ranges.push({ mode: u.mode, a: u.k, b: u.k + 1 });
+      cur.cost += c;
+      cur.last = u;
+    }
+    return jobs;
+  };
+  const total = units.reduce((x, u) => x + u.cost, 0);
+  let lo = total / JOBS;
+  let hi = total + ff(UNTIL);
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (fit(mid).length <= MACS) hi = mid; else lo = mid; }
+  const jobs = fit(hi).map((j, id) => {
+    // Slices for the encoders: by frames, within a range, at most ENC a Mac.
+    const fr = (r) => STEPS.filter((k) => k >= r.a && k < r.b).reduce((x, k) => x + frames(k), 0);
+    const all = j.ranges.reduce((x, r) => x + fr(r), 0);
+    let left = ENC;
+    const enc = j.ranges.flatMap((r, i) => {
+      // (Each range at least one; the ranges after it one each, at least.)
+      const rest = j.ranges.length - 1 - i;
+      const n = Math.max(1, Math.min(r.b - r.a, left - rest, i === j.ranges.length - 1 ? left : Math.round((ENC * fr(r)) / all)));
+      left -= n;
+      const out = [];
+      let a = r.a;
+      let acc = 0;
+      for (let k = r.a; k < r.b; k++) {
+        acc += frames(k);
+        if (acc >= (fr(r) / n) * (out.length + 1) - 1 || k === r.b - 1) { out.push(`${r.mode}:${a}:${k + 1}`); a = k + 1; }
+      }
+      return out;
+    });
+    // (Every step of the Mac's in one slice, and no more slices than ENC.)
+    const sliced = enc.flatMap((x) => { const [m, a, b] = x.split(':'); return Array.from({ length: b - a }, (_, i) => `${m}:${+a + i}`); });
+    const steps = j.ranges.flatMap((r) => Array.from({ length: r.b - r.a }, (_, i) => `${r.mode}:${r.a + i}`));
+    if (enc.length > ENC || sliced.join() !== steps.join()) throw new Error(`the encoders' slices don't fit Mac ${id}: ${enc.join(' ')} for ${steps.join(' ')}`);
+    return { id, ranges: j.ranges.map((r) => `${r.mode}:${r.a}:${r.b}`).join(' '), enc, cost: Math.round(j.cost) };
+  });
+  const encodes = jobs.flatMap((j) => j.enc.map((only, i) => ({ job: j.id, i, only })));
+  console.log(JSON.stringify({ jobs, encodes }));
+  server.close();
+  process.exit(0);
 }
 
 if (args.part) {
@@ -747,3 +893,5 @@ async function extractCss() {
 
 await browser?.close();
 server.close();
+// (After a plan, something can keep Node waiting with nothing left to do.)
+process.exit(0);
