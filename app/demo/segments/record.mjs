@@ -218,7 +218,7 @@ const CHROME = process.env.CHROMIUM || [MAC_CHROME, LINUX_CHROME].find((p) => fs
 const NATIVE = !!args.part;
 // (Started when first needed: encoding a slice needs no browser.)
 let browser = null;
-const launch = async () => (browser ??= await chromium.launch({ executablePath: CHROME, args: NATIVE ? [`--force-device-scale-factor=${SCALE}`, `--window-size=${W},${920 + 87}`] : [] }));
+const launch = async () => (browser ??= await chromium.launch({ executablePath: CHROME, args: NATIVE ? [`--force-device-scale-factor=${SCALE}`, `--window-size=${W},${920 + +(process.env.REC_WINDOW_EXTRA ?? 87)}`] : [] }));
 
 async function open(mode, plan, scale = SCALE) {
   const ctx = await (await launch()).newContext(NATIVE && scale === SCALE ? { viewport: null } : { viewport: { width: W, height: 920 }, deviceScaleFactor: scale });
@@ -420,7 +420,15 @@ async function recordPart(mode, a, b) {
   const hide = (css) => timed('hide', page.evaluate((css) => (document.getElementById('rec-hide').textContent = css), css));
   // (At the page's own pixel ratio, within the viewport: no re-layout per capture.)
   const shot = async (clip, k = 1) => (await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, clip: { ...clip, scale: k } })).data;
-  const vp = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+  let vp = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+  // (The window is the page and Chrome's own bars, which aren't the same
+  // height everywhere: if the page came out another size, by the difference.)
+  if (vp[0] !== W || vp[1] !== 920) {
+    const { windowId, bounds } = await cdp.send('Browser.getWindowForTarget');
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: bounds.width + W - vp[0], height: bounds.height + 920 - vp[1] } });
+    await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [W, 920], { timeout: 5000 }).catch(() => {});
+    vp = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+  }
   if (vp.join() !== `${W},920,${SCALE}`) throw new Error(`the window came out ${vp.join()}, not ${W} x 920 at ${SCALE}x`);
   // To the part's first step, without capturing.
   await run.until(a);

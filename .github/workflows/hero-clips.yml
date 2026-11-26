@@ -221,12 +221,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: enc-*, path: '${{ github.workspace }}/site/hero/clips', merge-multiple: true }
       - run: node demo/segments/record.mjs --phase encode --software --work "$RUNNER_TEMP/clips"
-      # (The check's hash, from Linux, must be the one a Mac writes, or no run would ever skip.)
-      - env:
-          CHECKED: ${{ needs.check.outputs.source }}
-        run: |
-          made=$(jq -r .source ../site/hero/clips/manifest.json)
-          if [ "$made" != "$CHECKED" ]; then echo "::error::the set is $made but the check worked out $CHECKED"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: hero-clips
@@ -235,6 +229,13 @@ jobs:
             site/img/screenshot*
           retention-days: 7
           compression-level: 0
+      # (The check's hash, from Linux, must be the one a Mac writes, or no run would ever
+      # skip. After the upload: the set is still there to look at.)
+      - env:
+          CHECKED: ${{ needs.check.outputs.source }}
+        run: |
+          made=$(jq -r .source ../site/hero/clips/manifest.json)
+          if [ "$made" != "$CHECKED" ]; then echo "::error::the set is $made but the check worked out $CHECKED"; exit 1; fi
       - if: github.event_name == 'push' || inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -281,24 +282,34 @@ jobs:
           node demo/segments/record.mjs --phase part --part mouse:18:20 --profile --work "$w" > "$w/mouse.log" 2>&1 &
           m=$!
           if [ "$AT_ONCE" = 2 ]; then node demo/segments/record.mjs --phase part --part controller:18:20 --profile --work "$w" > "$w/controller.log" 2>&1 & c=$!; fi
-          wait $m; echo "mouse 18 to 20: $(( $(date +%s) - start )) s"
-          if [ -n "${c:-}" ]; then wait $c; echo "both: $(( $(date +%s) - start )) s"; fi
-          grep -h "frame" "$w"/*.log | tail -6
-      - uses: actions/upload-artifact@v4
+          ok=0
+          wait $m || ok=1; echo "mouse 18 to 20: $(( $(date +%s) - start )) s"
+          if [ -n "${c:-}" ]; then wait $c || ok=1; echo "both: $(( $(date +%s) - start )) s"; fi
+          tail -n 40 "$w"/*.log
+          # A frame from each master, full size, for comparing what plays.
+          mkdir -p "$w/frames"
+          for f in "$w"/masters/*.mkv; do
+            ffmpeg -v error -i "$f" -vf 'select=eq(n\,100)' -frames:v 1 "$w/frames/$(basename "$f" .mkv)-100.png" || true
+          done
+          exit $ok
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: probe-${{ matrix.os }}-${{ matrix.at-once }}
           path: |
             ${{ runner.temp }}/clips/*.log
             ${{ runner.temp }}/clips/bounds
+            ${{ runner.temp }}/clips/frames
           retention-days: 7
 
   compare:
     needs: probe
+    if: always() && inputs.probe
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
-        with: { pattern: probe-*-1, path: probe }
+        with: { pattern: probe-*, path: probe }
       - working-directory: probe
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
@@ -306,17 +317,21 @@ jobs:
           {
             echo "## The same frames on a Mac and on Linux"
             echo
-            echo "Share of pixels that differ by more than 6% (the recorder's test between the hands):"
-            echo
-            for f in probe-macos-15-1/bounds/*.png; do
-              n=$(basename "$f")
-              l="probe-ubuntu-24.04-1/bounds/$n"
-              [ -f "$l" ] || { echo "- $n: missing on Linux"; continue; }
-              px=$(convert "$f" "$l" -compose difference -composite -threshold 6% -format '%[fx:mean*100]%%' info: 2>/dev/null || echo error)
-              echo "- $n: $px"
-              convert "$f" "$l" -compose difference -composite -auto-level "diff/$n"
-              convert "$f" "$l" +append -resize 50% "diff/side-by-side-$n"
+            echo "Share of pixels that differ by more than 6% (the recorder's test between the hands)."
+            for n in 1 2; do
+              mac="probe-macos-15-$n" linux="probe-ubuntu-24.04-$n"
+              echo; echo "### $n at once"; echo
+              [ -d "$mac" ] && [ -d "$linux" ] || { echo "- a leg is missing: $(ls)"; continue; }
+              for f in "$mac"/bounds/*.png "$mac"/frames/*.png; do
+                [ -f "$f" ] || continue
+                rel=${f#"$mac"/}; l="$linux/$rel"; name="$n-$(echo "$rel" | tr / -)"
+                [ -f "$l" ] || { echo "- $rel: not on Linux"; continue; }
+                px=$(convert "$f" "$l" -compose difference -composite -threshold 6% -format '%[fx:mean*100]%%' info: 2>/dev/null || echo error)
+                echo "- $rel: $px"
+                convert "$f" "$l" -compose difference -composite -auto-level "diff/$name" || true
+                convert "$f" "$l" +append "diff/mac-then-linux-$name" || true
+              done
             done
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        with: { name: probe-compare, path: probe, retention-days: 7 }
+        with: { name: probe-compare, path: probe/diff, retention-days: 7 }
