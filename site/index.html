@@ -58,7 +58,7 @@
   <!-- Geist, served from here (no other site to reach before the page can
        draw its text); the Latin file is fetched straight away. -->
   <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=20261127a">
+  <link rel="stylesheet" href="style.css?v=20261201a">
   <script>
     // (The phone preview's frame, opened by this same site with the Tune
     // panel showing; nothing for anyone else.)
@@ -957,6 +957,13 @@
           <i class="thumb" aria-hidden="true"></i><i class="grain grain--btn" aria-hidden="true"></i>
         </div>
         <span class="shot-tag">Works with 150+ MIDI controllers</span>
+        <!-- What the video is showing now, with a step back and on. Only
+             with the recorded clips (they can be jumped through). -->
+        <div class="hero-steps" role="group" aria-label="What it's showing" hidden>
+          <button type="button" class="step-go" data-by="-1" aria-label="Back a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          <span class="step-name" aria-live="polite"></span>
+          <button type="button" class="step-go" data-by="1" aria-label="On a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+        </div>
       </div>
     </section>
 
@@ -1940,10 +1947,11 @@
         if (demo === 'clips') {
           // (Clips that can't play here leave the screenshot: not the live app,
           // which would cost the most exactly where video won't play.)
-          if (clipsFailed) { showOnly(null); delete frame.dataset.live; return; }
+          if (clipsFailed) { showOnly(null); delete frame.dataset.live; stepsEl.hidden = true; return; }
           return startClips();
         }
         showOnly(live);
+        stepsEl.hidden = true;
         if (!live.getAttribute('src')) live.src = `${live.dataset.src}&mode=${mode}`;
         if (liveReady) frame.dataset.live = '';
         else delete frame.dataset.live;
@@ -1956,9 +1964,10 @@
           clipsHost.setAttribute('aria-hidden', 'true');
           live.after(clipsHost);
           try {
-            const { mountClips } = await import('./hero/clips.js?v=20261126b');
+            const { mountClips } = await import('./hero/clips.js?v=20261201a');
             clips = await mountClips(clipsHost, {
               base: 'hero/clips/', hand: mode, paused: true, log: q.has('log'),
+              onStep: (i) => showStep(i),
               onReady: () => {
                 clipsReady = true;
                 if (demo === 'clips') frame.dataset.live = '';
@@ -1980,6 +1989,7 @@
               // Nothing this browser can play: the screenshot stays.
               onFail: () => {
                 clipsFailed = true;
+                stepsEl.hidden = true;
                 clips?.setPaused(true);
                 delete frame.dataset.live;
               },
@@ -1992,12 +2002,40 @@
           ctlNow();
           clips.setVars(heroVars);
           if (clips.hand !== mode) clips.setHand(mode);
+          showStep(clips.step);
         }
         showOnly(clipsHost);
         if (clipsReady) frame.dataset.live = '';
         else delete frame.dataset.live;
         pauseIfHidden();
       }
+      // Under the video, on its right: the step it's showing, by name, and
+      // a step back and on. The names are the script's (hero.jsx's marks);
+      // "reset" puts back whatever the round changed (its EQ, or its echo).
+      const stepsEl = document.querySelector('.hero-steps');
+      const stepName = stepsEl.querySelector('.step-name');
+      const NAMES = { sync: 'Sync', stems: 'Stems', play: 'Play', eq: 'EQ', crossfade: 'Crossfade', stop: 'Stop', load: 'Load a track', loop: 'Loop', unloop: 'Loop off', fx: 'Echo' };
+      const nameOf = (list, i) => {
+        const n = list[i];
+        if (n !== 'reset') return NAMES[n] ?? n;
+        for (let k = i - 1; k >= 0 && list[k] !== 'load'; k--) if (list[k] === 'eq') return 'EQ back';
+        return 'Echo off';
+      };
+      let shownStep = -1;
+      function showStep(i) {
+        if (!clips || i == null) return;
+        shownStep = i;
+        stepsEl.hidden = false;
+        const name = nameOf(clips.steps, i);
+        if (stepName.textContent !== name) stepName.textContent = name;
+      }
+      stepsEl.addEventListener('click', (e) => {
+        const b = e.target.closest('.step-go');
+        if (!b || !clips) return;
+        // (Picking a step is like picking a hand: no switching by itself after it.)
+        touched = true;
+        clips.goTo((shownStep < 0 ? clips.step : shownStep) + Number(b.dataset.by));
+      });
       const pickDemo = (v) => {
         // (An address that names one, ?hero=app, wins over the panel's default.)
         if ((v !== 'app' && v !== 'clips') || (!go && q.has('hero'))) return;

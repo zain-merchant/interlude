@@ -29,6 +29,7 @@
 //   const clips = await mountClips(host, { base, hand, codec, paused,
 //     onReady, onLevels, onPhase, onFail });
 //   clips.setHand('controller'); clips.setPaused(true); clips.setVars({...});
+//   clips.goTo(i)         plays from step i's start (onStep(i) as each starts).
 //   clips.prepare(true)   the hand may be about to switch (pointer on the
 //                         toggle): the twin starts, in step, under the clip.
 // The newest manifest this player plays (its "schema"; none means 1). A set
@@ -476,6 +477,7 @@ export async function mountClips(host, opts = {}) {
     // the other hasn't), a hand swap blends rather than cuts.
     const blend = !reload && was && was.mode !== mode && STEPS[i].blend;
     cur = { mode, i, app, ctl, tl: steps[i], last: -1, under, blend };
+    opts.onStep?.(i);
     if (was?.twin && was.twin !== app) was.twin.pause();
     if (was?.arrow && was.arrow !== app) was.arrow.pause();
     if (!paused) begin();
@@ -928,6 +930,16 @@ export async function mountClips(host, opts = {}) {
       const k = r.width / root.offsetWidth, [x0, y0, x1, y1] = outline || [0, 0, 1, 1];
       const left = r.left + desk.offsetLeft * k, top = r.top + desk.offsetTop * k, w = desk.offsetWidth * k, h = desk.offsetHeight * k;
       return { left: left + w * x0, top: top + h * y0, right: left + w * x1, bottom: top + h * y1 };
+    },
+    /** The steps' names, in order (the script's: sync, stems, load, ...). */
+    steps: STEPS.map((s) => s.name),
+    /** Plays from the start of step `i` (any number: it wraps), in this hand. onStep tells the page. */
+    goTo(i) {
+      if (dead) return;
+      pending = null;
+      pos = ((Math.round(i) % N) + N) % N;
+      clearLinks();
+      start(hand, pos, true);
     },
     get codec() { return codec; }, get hand() { return hand; }, get step() { return pos; }, get slow() { return slow; },
     /** Switches to `h` as a step ends, once its clips for that step are in (onSwitch tells the page). */
