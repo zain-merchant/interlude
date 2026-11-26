@@ -17,6 +17,7 @@
 //               (mode:a:b), and nothing after the encoding. Each slice can be
 //               encoded on a machine of its own; a last --phase encode with
 //               every file there encodes nothing more and writes the rest.
+// --profile     with --part: where each frame's time goes, every 60 frames.
 // --print-source  prints the hash of what the clips are made from, and stops.
 // --work        where the build, the plan, the lossless masters and the
 //               logs go (default: the system's temp folder). The masters let
@@ -113,9 +114,12 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 function sourceHash() {
   const h = crypto.createHash('sha256');
   const walk = (d) => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    // (By code point, not locale: the same order on every machine.)
+    for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
       const p = path.join(d, e.name);
       if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); }
+      // (Tests don't change a frame.)
+      else if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(e.name)) continue;
       else if (!/\.(md|png)$/.test(e.name) || p.includes(`${path.sep}src${path.sep}`)) { h.update(path.relative(APP, p)); h.update(fs.readFileSync(p)); }
     }
   };
@@ -150,6 +154,8 @@ const clockSrc = ts.transpileModule(fs.readFileSync(here('../stageshow/clock.ts'
 
 /** The page side: the clock, the level, and the step hooks hero.jsx calls. */
 const install = (plan) => `(() => { ${clockSrc}; installVirtualClock({ fps: ${FPS}, epoch: 1763500000000 }); })();
+// A Mac's, wherever this runs: the app shows Mac shortcuts (⌘) by it.
+Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel', configurable: true });
 window.__level = 0;
 addEventListener('message', (e) => { if (e.data?.interlude === 'level') window.__level = e.data.level; });
 (() => {
@@ -204,13 +210,15 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/demo/hero.html`;
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const LINUX_CHROME = '/usr/bin/google-chrome';
+const CHROME = process.env.CHROMIUM || [MAC_CHROME, LINUX_CHROME].find((p) => fs.existsSync(p));
 // A recording part draws the page at 2x for real (a 2x window), not
 // emulated: a 2x capture of an emulated 2x page is drawn again at that scale
 // for each capture, two to three times slower, for the same picture.
 const NATIVE = !!args.part;
 // (Started when first needed: encoding a slice needs no browser.)
 let browser = null;
-const launch = async () => (browser ??= await chromium.launch({ executablePath: process.env.CHROMIUM || (fs.existsSync(MAC_CHROME) ? MAC_CHROME : undefined), args: NATIVE ? [`--force-device-scale-factor=${SCALE}`, `--window-size=${W},${920 + 87}`] : [] }));
+const launch = async () => (browser ??= await chromium.launch({ executablePath: CHROME, args: NATIVE ? [`--force-device-scale-factor=${SCALE}`, `--window-size=${W},${920 + 87}`] : [] }));
 
 async function open(mode, plan, scale = SCALE) {
   const ctx = await (await launch()).newContext(NATIVE && scale === SCALE ? { viewport: null } : { viewport: { width: W, height: 920 }, deviceScaleFactor: scale });
@@ -394,13 +402,22 @@ const masterOf = (mode, k, layer) => path.join(masters, `${mode}-${k}.${layer}.m
 
 // 4. Record: one hand's steps [a, b), in a process of its own (this one,
 // run with --part).
+// (--profile: milliseconds spent in each kind of work.)
+const spent = {};
+const timed = async (k, p) => {
+  if (!args.profile) return p;
+  const t = performance.now();
+  const r = await p;
+  spent[k] = (spent[k] ?? 0) + performance.now() - t;
+  return r;
+};
 async function recordPart(mode, a, b) {
   const run = await open(mode, plan);
   const { page } = run;
   const cdp = await run.ctx.newCDPSession(page);
   await cdp.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
   await page.evaluate(() => { const s = document.createElement('style'); s.id = 'rec-hide'; document.head.append(s); });
-  const hide = (css) => page.evaluate((css) => (document.getElementById('rec-hide').textContent = css), css);
+  const hide = (css) => timed('hide', page.evaluate((css) => (document.getElementById('rec-hide').textContent = css), css));
   // (At the page's own pixel ratio, within the viewport: no re-layout per capture.)
   const shot = async (clip, k = 1) => (await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, clip: { ...clip, scale: k } })).data;
   const vp = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
@@ -476,7 +493,7 @@ async function recordPart(mode, a, b) {
     // box, as the controller's clip has it; the app's flat, as the app's clip
     // has it (measured below); and where on each ring the line meets it.
     // The page draws each line from its rings, wherever it puts the clips.
-    const t = await page.evaluate((box) => {
+    const t = await timed('lines', page.evaluate((box) => {
       const h = document.getElementById('hero').getBoundingClientRect();
       const rect = (m) => { const r = m.getBoundingClientRect(); return [r.left - h.left, r.top - h.top, r.width, r.height]; };
       const marks = [...document.querySelectorAll('.link-mark')];
@@ -494,13 +511,13 @@ async function recordPart(mode, a, b) {
         return l;
       });
       return { level: Math.round(window.__level * 1000) / 1000, links };
-    }, box);
+    }, box));
     tl.level[f] = t.level;
     tl.links[f] = t.links.length ? t.links : 0;
     // The controller alone: with the controller hand's fingertip on it,
     // without the mouse's arrow.
     await hide(`.app-host, svg.links${mode === 'mouse' ? ', .ss-cursor' : ''} { visibility: hidden !important; }`);
-    await enc.ctl.write(Buffer.from(await shot(box), 'base64'));
+    await timed('write', enc.ctl.write(Buffer.from(await timed('shot ctl', shot(box)), 'base64')));
     // The app alone, flat; and in the mouse hand with the arrow too. (The
     // mouse hand's flat one is its twin, only ever played at 1x: taken at 1x.)
     await hide('.desk, .ss-cursor, svg.links { visibility: hidden !important; } .app-host { transform: none !important; }');
@@ -514,16 +531,16 @@ async function recordPart(mode, a, b) {
       });
       for (const l of t.links) if (l[5]) { if (at) l[5].push(...at); else l.length = 5; }
     }
-    const flat = Buffer.from(await shot({ x: 0, y: 0, width: W, height: H }, mode === 'mouse' ? 1 / SCALE : 1), 'base64');
-    await enc.app.write(flat);
+    const flat = Buffer.from(await timed('shot app', shot({ x: 0, y: 0, width: W, height: H }, mode === 'mouse' ? 1 / SCALE : 1)), 'base64');
+    await timed('write', enc.app.write(flat));
     if (f === 0) fs.writeFileSync(path.join(boundsDir, `${mode}-${k}.png`), flat);
     if (mode === 'mouse') {
       await hide('.desk, svg.links { visibility: hidden !important; } .app-host { transform: none !important; }');
-      await enc.appc.write(Buffer.from(await shot({ x: 0, y: 0, width: W, height: H }), 'base64'));
+      await timed('write', enc.appc.write(Buffer.from(await timed('shot app+cursor', shot({ x: 0, y: 0, width: W, height: H })), 'base64')));
     }
     await hide('');
-    if (f % 60 === 0) log(`${mode} step ${k} frame ${f}/${frames(k)}`);
-    await run.step();
+    if (f % 60 === 0) log(`${mode} step ${k} frame ${f}/${frames(k)}`, args.profile ? JSON.stringify(Object.fromEntries(Object.entries(spent).map(([x, v]) => [x, Math.round(v)]))) : '');
+    await timed('step', run.step());
   }
   if (run.errors.length) console.warn(`${mode}: page errors: ${run.errors.join('; ')}`);
   fs.writeFileSync(path.join(WORK, `part-${mode}-${a}.json`), JSON.stringify(info));

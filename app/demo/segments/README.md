@@ -63,20 +63,24 @@ naming the newest. `app/scripts/hero-clips.mjs` does both ends:
   recorder writes) only when the player can't play older sets any more.
 
 On GitHub (`.github/workflows/hero-clips.yml`) it runs by itself after a
-push to main that touches `app/src`, `app/demo` or the lockfile, and
-publishes; it stops after a minute if the hash of those is the published
-set's. It spreads the work out: the plan on a Mac, each hand recorded in
-parts on Macs (5 at once is GitHub's limit), each part encoded a codec at a
-time on Linux runners at once (`--only`), and a last Mac puts the set
-together and publishes it. By hand: Actions, Hero clips, Run workflow
-records whatever the hash, and publishes only if "Publish the set" is
-ticked. Publishing doesn't update the site: that's published on its own.
+push to main that touches `app/src`, `app/demo` or the lockfile (tests
+aside: they're not in the hash either), and publishes the set. It stops after a minute if the hash
+is the published set's. It spreads the work out: the plan, then each hand
+recorded in parts at once (on Macs, 5 at a time, GitHub's limit; or on
+Linux runners, 20 at a time, by "Runners to record on"), each part encoded a
+codec at a time on Linux runners at once (`--only`), and a last Mac puts the
+set together and publishes it. By hand: Actions, Hero clips, Run workflow
+records whatever the hash unless "Only if ... changed" is ticked, and
+publishes only if "Publish" is ticked. "Probe" records the same short part
+on a Mac and on Linux and compares their pictures, to choose the runners.
 
 Options (`node demo/segments/record.mjs ...`):
 
 - `--if-changed`: nothing to do if the clips are up to date.
 - `--jobs 3`: recording processes per hand. More is not faster on a laptop
   (the GPU and memory are the limit, not the cores).
+- `--profile`: with `--part`, where each frame's time goes (captures, the
+  lines, the clock), every 60 frames.
 - `--codecs hevc,h264`: add `av1` for AV1 too (it only plays where the
   browser decodes it in hardware, and was barely smaller than HEVC here).
 - `--phase plan|record|encode`: one stage at a time; `--keep` keeps the

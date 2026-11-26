@@ -2,15 +2,17 @@
 # pre-release (app/demo/segments/README.md).
 #
 # Runs by itself after a push to main that touches what the clips are made
-# from (the app's UI, the demo, the recorder), and publishes; if the hash of
-# those is the published set's, it stops after a minute. Or by hand: Actions,
-# Hero clips, Run workflow (records whatever the hash, publishes if ticked).
+# from (the app's UI, the demo, the recorder; not tests), and publishes; if
+# the hash of those is the published set's, it stops after a minute. Or by
+# hand: Actions, Hero clips, Run workflow.
 #
-# Spread over as many runners as GitHub gives at once: plan the loop on a Mac;
-# record each hand in parts, a Mac each (5 at a time at most, so 5 parts a hand
-# makes two rounds); encode each part's masters, a codec at a time, on Linux
-# runners at once (20 at a time); then one Mac puts the set together and
-# publishes it.
+# Spread over as many runners as GitHub gives at once: plan the loop; record
+# each hand in parts, a runner each (GitHub gives 5 Macs at once, or 20 Linux
+# runners); encode each part's masters, a codec at a time, on Linux runners at
+# once; then one Mac puts the set together and publishes it.
+#
+# "Probe" records the same short part on a Mac and on Linux, one hand and two
+# at once, and compares their pictures: to see which runners to record on.
 name: Hero clips
 
 on:
@@ -21,20 +23,35 @@ on:
       - app/demo/**
       - app/package-lock.json
       - app/svelte.config.js
+      - '!app/**/*.test.*'
+      - '!app/**/*.spec.*'
   workflow_dispatch:
     inputs:
-      parts:
-        description: Runners to record each hand on
-        default: '5'
       publish:
-        description: Publish the set (off keeps it as a download on this run)
+        description: Publish the set, and the site with it (off keeps the set as a download on this run)
+        type: boolean
+        default: false
+      only_if_changed:
+        description: Only if the app, the demo or the recorder changed since the published set
+        type: boolean
+        default: false
+      recorder:
+        description: Runners to record on
+        type: choice
+        options: [macos-15, ubuntu-24.04]
+        default: macos-15
+      parts:
+        description: Parts to record each hand in (empty for 5 on Macs, 10 on Linux)
+        default: ''
+      probe:
+        description: 'Probe only: time a short part on a Mac and on Linux and compare their pictures'
         type: boolean
         default: false
 
-# A newer push makes a set being recorded out of date: that run stops.
+# One at a time. A run under way finishes and publishes; a newer push waits for it.
 concurrency:
   group: hero-clips
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -49,6 +66,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       record: ${{ steps.check.outputs.record }}
+      source: ${{ steps.check.outputs.source }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,12 +74,13 @@ jobs:
       - run: npm ci --ignore-scripts
       - id: check
         env:
-          EVENT: ${{ github.event_name }}
+          ALWAYS: ${{ github.event_name == 'workflow_dispatch' && !inputs.only_if_changed }}
         run: |
           have=$(node demo/segments/record.mjs --print-source)
-          published=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/hero-clips/hero-clips.json" | jq -r .source || echo none)
-          echo "these sources: $have; published: $published"
-          if [ "$EVENT" = workflow_dispatch ] || [ "$have" != "$published" ]; then
+          published=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/hero-clips/hero-clips.json" | jq -r .source || true)
+          echo "source=$have" >> "$GITHUB_OUTPUT"
+          echo "These sources: $have. Published: ${published:-none}."
+          if [ "$ALWAYS" = true ] || [ "$have" != "$published" ]; then
             echo record=true >> "$GITHUB_OUTPUT"
           else
             echo "The published set is up to date: nothing to record."
@@ -70,8 +89,8 @@ jobs:
 
   plan:
     needs: check
-    if: needs.check.outputs.record == 'true'
-    runs-on: macos-15
+    if: needs.check.outputs.record == 'true' || inputs.probe
+    runs-on: ${{ inputs.probe && 'macos-15' || inputs.recorder || 'macos-15' }}
     timeout-minutes: 90
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
@@ -83,7 +102,7 @@ jobs:
       - run: node demo/segments/record.mjs --phase plan --work "$RUNNER_TEMP/clips"
       - id: parts
         env:
-          PARTS: ${{ inputs.parts }}
+          PARTS: ${{ inputs.parts || (inputs.recorder == 'ubuntu-24.04' && '10' || '5') }}
         # The steps of each hand, in parts of about the same number of frames.
         run: |
           node --input-type=module -e '
@@ -105,11 +124,12 @@ jobs:
 
   record:
     needs: plan
-    runs-on: macos-15
+    if: ${{ !inputs.probe }}
+    runs-on: ${{ inputs.recorder || 'macos-15' }}
     timeout-minutes: 350
     strategy:
       fail-fast: true
-      max-parallel: 5
+      max-parallel: ${{ inputs.recorder == 'ubuntu-24.04' && 20 || 5 }}
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
     name: record ${{ matrix.part.mode }} ${{ matrix.part.from }} to ${{ matrix.part.to }}
@@ -118,12 +138,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - run: npm ci
-      - run: brew install ffmpeg
+      - if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - uses: actions/download-artifact@v4
         with: { name: plan, path: '${{ runner.temp }}/clips' }
       - env:
           PART: ${{ matrix.part.mode }}:${{ matrix.part.from }}:${{ matrix.part.to }}
-        run: node demo/segments/record.mjs --phase part --part "$PART" --work "$RUNNER_TEMP/clips"
+        run: node demo/segments/record.mjs --phase part --part "$PART" --profile --work "$RUNNER_TEMP/clips"
       # The lossless masters, for this part's encoders only; and the rest
       # (timelines, boundary pictures, the controller's box and mask), small,
       # for every encoder and the last job.
@@ -180,7 +203,7 @@ jobs:
   # controller's mask, compares the hands' boundaries, makes the poster, the
   # timelines and the manifest, and publishes.
   finish:
-    needs: encode
+    needs: [check, encode]
     runs-on: macos-15
     timeout-minutes: 60
     permissions:
@@ -198,6 +221,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: enc-*, path: '${{ github.workspace }}/site/hero/clips', merge-multiple: true }
       - run: node demo/segments/record.mjs --phase encode --software --work "$RUNNER_TEMP/clips"
+      # (The check's hash, from Linux, must be the one a Mac writes, or no run would ever skip.)
+      - env:
+          CHECKED: ${{ needs.check.outputs.source }}
+        run: |
+          made=$(jq -r .source ../site/hero/clips/manifest.json)
+          if [ "$made" != "$CHECKED" ]; then echo "::error::the set is $made but the check worked out $CHECKED"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: hero-clips
@@ -210,3 +239,75 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: npm run clips:publish -- --repo "$GITHUB_REPOSITORY"
+
+  probe:
+    needs: plan
+    if: ${{ inputs.probe }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+        at-once: [1, 2]
+    name: probe ${{ matrix.os }}, ${{ matrix.at-once }} at once
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      - if: runner.os == 'macOS'
+        run: brew install ffmpeg && sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && nproc && free -g && google-chrome --version
+      - uses: actions/download-artifact@v4
+        with: { name: plan, path: '${{ runner.temp }}/clips' }
+      # The mouse hand's first two steps (three captures a frame, the most);
+      # with the controller hand's beside it on the same runner for "2 at once".
+      - env:
+          AT_ONCE: ${{ matrix.at-once }}
+        run: |
+          w="$RUNNER_TEMP/clips"
+          start=$(date +%s)
+          node demo/segments/record.mjs --phase part --part mouse:18:20 --profile --work "$w" > "$w/mouse.log" 2>&1 &
+          m=$!
+          if [ "$AT_ONCE" = 2 ]; then node demo/segments/record.mjs --phase part --part controller:18:20 --profile --work "$w" > "$w/controller.log" 2>&1 & c=$!; fi
+          wait $m; echo "mouse 18 to 20: $(( $(date +%s) - start )) s"
+          if [ -n "${c:-}" ]; then wait $c; echo "both: $(( $(date +%s) - start )) s"; fi
+          grep -h "frame" "$w"/*.log | tail -6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.os }}-${{ matrix.at-once }}
+          path: |
+            ${{ runner.temp }}/clips/*.log
+            ${{ runner.temp }}/clips/bounds
+          retention-days: 7
+
+  compare:
+    needs: probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: probe-*-1, path: probe }
+      - working-directory: probe
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          mkdir -p diff
+          {
+            echo "## The same frames on a Mac and on Linux"
+            echo
+            echo "Share of pixels that differ by more than 6% (the recorder's test between the hands):"
+            echo
+            for f in probe-macos-15-1/bounds/*.png; do
+              n=$(basename "$f")
+              l="probe-ubuntu-24.04-1/bounds/$n"
+              [ -f "$l" ] || { echo "- $n: missing on Linux"; continue; }
+              px=$(convert "$f" "$l" -compose difference -composite -threshold 6% -format '%[fx:mean*100]%%' info: 2>/dev/null || echo error)
+              echo "- $n: $px"
+              convert "$f" "$l" -compose difference -composite -auto-level "diff/$n"
+              convert "$f" "$l" +append -resize 50% "diff/side-by-side-$n"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: probe-compare, path: probe, retention-days: 7 }
