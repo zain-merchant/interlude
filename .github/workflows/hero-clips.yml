@@ -7,12 +7,9 @@
 # hand: Actions, Hero clips, Run workflow.
 #
 # Spread over as many runners as GitHub gives at once: plan the loop; record
-# each hand in parts, a runner each (GitHub gives 5 Macs at once, or 20 Linux
-# runners); encode each part's masters, a codec at a time, on Linux runners at
-# once; then one Mac puts the set together and publishes it.
-#
-# "Probe" records the same short part on a Mac and on Linux, one hand and two
-# at once, and compares their pictures: to see which runners to record on.
+# each hand in parts on Macs, a runner each (GitHub gives 5 Macs at once);
+# encode each part's masters, a codec at a time, on Linux runners at once;
+# then one Mac puts the set together and publishes it.
 name: Hero clips
 
 on:
@@ -35,18 +32,9 @@ on:
         description: Only if the app, the demo or the recorder changed since the published set
         type: boolean
         default: false
-      recorder:
-        description: Runners to record on
-        type: choice
-        options: [macos-15, ubuntu-24.04]
-        default: macos-15
       parts:
-        description: Parts to record each hand in (empty for 5 on Macs, 10 on Linux)
+        description: Parts to record each hand in (empty for the default)
         default: ''
-      probe:
-        description: 'Probe only: time a short part on a Mac and on Linux and compare their pictures'
-        type: boolean
-        default: false
 
 # One at a time. A run under way finishes and publishes; a newer push waits for it.
 concurrency:
@@ -89,8 +77,8 @@ jobs:
 
   plan:
     needs: check
-    if: needs.check.outputs.record == 'true' || inputs.probe
-    runs-on: ${{ inputs.probe && 'macos-15' || inputs.recorder || 'macos-15' }}
+    if: needs.check.outputs.record == 'true'
+    runs-on: macos-15
     timeout-minutes: 90
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
@@ -102,7 +90,7 @@ jobs:
       - run: node demo/segments/record.mjs --phase plan --work "$RUNNER_TEMP/clips"
       - id: parts
         env:
-          PARTS: ${{ inputs.parts || (inputs.recorder == 'ubuntu-24.04' && '10' || '5') }}
+          PARTS: ${{ inputs.parts || '5' }}
         # The steps of each hand, in parts of about the same number of frames.
         run: |
           node --input-type=module -e '
@@ -124,12 +112,11 @@ jobs:
 
   record:
     needs: plan
-    if: ${{ !inputs.probe }}
-    runs-on: ${{ inputs.recorder || 'macos-15' }}
+    runs-on: macos-15
     timeout-minutes: 350
     strategy:
       fail-fast: true
-      max-parallel: ${{ inputs.recorder == 'ubuntu-24.04' && 20 || 5 }}
+      max-parallel: 5
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
     name: record ${{ matrix.part.mode }} ${{ matrix.part.from }} to ${{ matrix.part.to }}
@@ -138,10 +125,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - run: npm ci
-      - if: runner.os == 'macOS'
-        run: brew install ffmpeg
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: brew install ffmpeg
       - uses: actions/download-artifact@v4
         with: { name: plan, path: '${{ runner.temp }}/clips' }
       - env:
@@ -250,88 +234,3 @@ jobs:
       contents: write
     uses: ./.github/workflows/site.yml
 
-  probe:
-    needs: plan
-    if: ${{ inputs.probe }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-24.04]
-        at-once: [1, 2]
-    name: probe ${{ matrix.os }}, ${{ matrix.at-once }} at once
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
-      - run: npm ci
-      - if: runner.os == 'macOS'
-        run: brew install ffmpeg && sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && nproc && free -g && google-chrome --version
-      - uses: actions/download-artifact@v4
-        with: { name: plan, path: '${{ runner.temp }}/clips' }
-      # The mouse hand's first two steps (three captures a frame, the most);
-      # with the controller hand's beside it on the same runner for "2 at once".
-      - env:
-          AT_ONCE: ${{ matrix.at-once }}
-        run: |
-          w="$RUNNER_TEMP/clips"
-          start=$(date +%s)
-          node demo/segments/record.mjs --phase part --part mouse:18:20 --profile --work "$w" > "$w/mouse.log" 2>&1 &
-          m=$!
-          if [ "$AT_ONCE" = 2 ]; then node demo/segments/record.mjs --phase part --part controller:18:20 --profile --work "$w" > "$w/controller.log" 2>&1 & c=$!; fi
-          ok=0
-          wait $m || ok=1; echo "mouse 18 to 20: $(( $(date +%s) - start )) s"
-          if [ -n "${c:-}" ]; then wait $c || ok=1; echo "both: $(( $(date +%s) - start )) s"; fi
-          tail -n 40 "$w"/*.log
-          # A frame from each master, full size, for comparing what plays.
-          mkdir -p "$w/frames"
-          for f in "$w"/masters/*.mkv; do
-            ffmpeg -v error -i "$f" -vf 'select=eq(n\,100)' -frames:v 1 "$w/frames/$(basename "$f" .mkv)-100.png" || true
-          done
-          exit $ok
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: probe-${{ matrix.os }}-${{ matrix.at-once }}
-          path: |
-            ${{ runner.temp }}/clips/*.log
-            ${{ runner.temp }}/clips/bounds
-            ${{ runner.temp }}/clips/frames
-          retention-days: 7
-
-  compare:
-    needs: probe
-    if: always() && inputs.probe
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { pattern: probe-*, path: probe }
-      - working-directory: probe
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
-          mkdir -p diff
-          {
-            echo "## The same frames on a Mac and on Linux"
-            echo
-            echo "Share of pixels that differ by more than 6% (the recorder's test between the hands)."
-            for n in 1 2; do
-              mac="probe-macos-15-$n" linux="probe-ubuntu-24.04-$n"
-              echo; echo "### $n at once"; echo
-              [ -d "$mac" ] && [ -d "$linux" ] || { echo "- a leg is missing: $(ls)"; continue; }
-              for f in "$mac"/bounds/*.png "$mac"/frames/*.png; do
-                [ -f "$f" ] || continue
-                rel=${f#"$mac"/}; l="$linux/$rel"; name="$n-$(echo "$rel" | tr / -)"
-                [ -f "$l" ] || { echo "- $rel: not on Linux"; continue; }
-                px=$(convert "$f" "$l" -compose difference -composite -threshold 6% -format '%[fx:mean*100]%%' info: 2>/dev/null || echo error)
-                echo "- $rel: $px"
-                convert "$f" "$l" -compose difference -composite -auto-level "diff/$name" || true
-                convert "$f" "$l" +append "diff/mac-then-linux-$name" || true
-              done
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with: { name: probe-compare, path: probe/diff, retention-days: 7 }

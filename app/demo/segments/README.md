@@ -67,13 +67,11 @@ push to main that touches `app/src`, `app/demo` or the lockfile (tests
 aside: they're not in the hash either), publishes the set, and then the site
 with it (`.github/workflows/site.yml`). It stops after a minute if the hash
 is the published set's. It spreads the work out: the plan, then each hand
-recorded in parts at once (on Macs, 5 at a time, GitHub's limit; or on
-Linux runners, 20 at a time, by "Runners to record on"), each part encoded a
-codec at a time on Linux runners at once (`--only`), and a last Mac puts the
-set together and publishes it. By hand: Actions, Hero clips, Run workflow
-records whatever the hash unless "Only if ... changed" is ticked, and
-publishes only if "Publish" is ticked. "Probe" records the same short part
-on a Mac and on Linux and compares their pictures, to choose the runners.
+recorded in parts at once on Macs (5 at a time, GitHub's limit), each part
+encoded a codec at a time on Linux runners at once (`--only`), and a last
+Mac puts the set together and publishes it. By hand: Actions, Hero clips,
+Run workflow records whatever the hash unless "Only if ... changed" is
+ticked, and publishes only if "Publish" is ticked.
 
 Options (`node demo/segments/record.mjs ...`):
 

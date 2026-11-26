@@ -154,8 +154,6 @@ const clockSrc = ts.transpileModule(fs.readFileSync(here('../stageshow/clock.ts'
 
 /** The page side: the clock, the level, and the step hooks hero.jsx calls. */
 const install = (plan) => `(() => { ${clockSrc}; installVirtualClock({ fps: ${FPS}, epoch: 1763500000000 }); })();
-// A Mac's, wherever this runs: the app shows Mac shortcuts (⌘) by it.
-Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel', configurable: true });
 window.__level = 0;
 addEventListener('message', (e) => { if (e.data?.interlude === 'level') window.__level = e.data.level; });
 (() => {
@@ -210,8 +208,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/demo/hero.html`;
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const LINUX_CHROME = '/usr/bin/google-chrome';
-const CHROME = process.env.CHROMIUM || [MAC_CHROME, LINUX_CHROME].find((p) => fs.existsSync(p));
+const CHROME = process.env.CHROMIUM || (fs.existsSync(MAC_CHROME) ? MAC_CHROME : undefined);
 // A recording part draws the page at 2x for real (a 2x window), not
 // emulated: a 2x capture of an emulated 2x page is drawn again at that scale
 // for each capture, two to three times slower, for the same picture.
