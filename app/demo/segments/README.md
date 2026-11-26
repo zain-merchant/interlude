@@ -64,7 +64,8 @@ naming the newest. `app/scripts/hero-clips.mjs` does both ends:
 
 On GitHub (`.github/workflows/hero-clips.yml`) it runs by itself after a
 push to main that touches `app/src`, `app/demo` or the lockfile (tests
-aside: they're not in the hash either), and publishes the set. It stops after a minute if the hash
+aside: they're not in the hash either), publishes the set, and then the site
+with it (`.github/workflows/site.yml`). It stops after a minute if the hash
 is the published set's. It spreads the work out: the plan, then each hand
 recorded in parts at once (on Macs, 5 at a time, GitHub's limit; or on
 Linux runners, 20 at a time, by "Runners to record on"), each part encoded a
