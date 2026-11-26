@@ -13,6 +13,11 @@
 // --codecs      what to encode: hevc, h264, av1 (AV1 is off by default: it
 //               only plays where the browser decodes it in hardware, and
 //               was barely smaller than HEVC here).
+// --only        with --phase encode: only one hand's steps [a, b)
+//               (mode:a:b), and nothing after the encoding. Each slice can be
+//               encoded on a machine of its own; a last --phase encode with
+//               every file there encodes nothing more and writes the rest.
+// --print-source  prints the hash of what the clips are made from, and stops.
 // --work        where the build, the plan, the lossless masters and the
 //               logs go (default: the system's temp folder). The masters let
 //               the delivery files be encoded again (--phase encode) without
@@ -120,6 +125,10 @@ function sourceHash() {
   return h.digest('hex').slice(0, 16);
 }
 const SOURCE = sourceHash();
+if (args['print-source']) {
+  console.log(SOURCE);
+  process.exit(0);
+}
 const manifestFile = path.join(OUT, 'manifest.json');
 if (args['if-changed'] && fs.existsSync(manifestFile)) {
   const m = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
@@ -199,10 +208,12 @@ const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
 // emulated: a 2x capture of an emulated 2x page is drawn again at that scale
 // for each capture, two to three times slower, for the same picture.
 const NATIVE = !!args.part;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || (fs.existsSync(MAC_CHROME) ? MAC_CHROME : undefined), args: NATIVE ? [`--force-device-scale-factor=${SCALE}`, `--window-size=${W},${920 + 87}`] : [] });
+// (Started when first needed: encoding a slice needs no browser.)
+let browser = null;
+const launch = async () => (browser ??= await chromium.launch({ executablePath: process.env.CHROMIUM || (fs.existsSync(MAC_CHROME) ? MAC_CHROME : undefined), args: NATIVE ? [`--force-device-scale-factor=${SCALE}`, `--window-size=${W},${920 + 87}`] : [] }));
 
 async function open(mode, plan, scale = SCALE) {
-  const ctx = await browser.newContext(NATIVE && scale === SCALE ? { viewport: null } : { viewport: { width: W, height: 920 }, deviceScaleFactor: scale });
+  const ctx = await (await launch()).newContext(NATIVE && scale === SCALE ? { viewport: null } : { viewport: { width: W, height: 920 }, deviceScaleFactor: scale });
   await ctx.addInitScript(install(plan));
   const page = await ctx.newPage();
   const errors = [];
@@ -522,7 +533,7 @@ async function recordPart(mode, a, b) {
 if (args.part) {
   const [mode, a, b] = String(args.part).split(':');
   await recordPart(mode, +a, +b);
-  await browser.close();
+  await browser?.close();
   server.close();
   process.exit(0);
 }
@@ -590,8 +601,11 @@ if (PHASE === 'all' || PHASE === 'encode') {
   // already encoded are kept, unless --fresh.)
   const have = (f) => !args.fresh && fs.existsSync(f) && fs.statSync(f).size > 0;
   const enc1 = (input, file, ...a) => () => (have(file) ? null : encode(input, file + '.part.mp4', ...a).then(() => fs.renameSync(file + '.part.mp4', file)));
+  const [onlyMode, onlyA, onlyB] = args.only ? String(args.only).split(':') : [];
   for (const mode of MODES) {
+    if (onlyMode && mode !== onlyMode) continue;
     for (const k of STEPS) {
+      if (onlyMode && (k < +onlyA || k >= +onlyB)) continue;
       if (args.partial && !fs.existsSync(path.join(WORK, `timeline-${mode}-${k}.json`))) continue;
       const name = `${mode}-${k - FROM}`;
       for (const [layer] of layersOf(mode)) {
@@ -608,9 +622,9 @@ if (PHASE === 'all' || PHASE === 'encode') {
   log(`encoding ${jobs.length} files`);
   let done = 0;
   await pool(jobs.map((j) => async () => { await j(); if (++done % 20 === 0) log(`  ${done}/${jobs.length}`); }), +(args.encoders ?? Math.max(2, Math.floor(os.cpus().length / 3))));
-  if (args.partial) {
-    log('encoded what was recorded so far');
-    await browser.close();
+  if (args.partial || args.only) {
+    log(args.only ? `encoded ${args.only}` : 'encoded what was recorded so far');
+    await browser?.close();
     server.close();
     process.exit(0);
   }
@@ -709,5 +723,5 @@ async function extractCss() {
   return css;
 }
 
-await browser.close();
+await browser?.close();
 server.close();

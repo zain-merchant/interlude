@@ -62,10 +62,15 @@ naming the newest. `app/scripts/hero-clips.mjs` does both ends:
 - **Bump the schema** (`CLIPS_SCHEMA` in `clips.js`, and the manifest the
   recorder writes) only when the player can't play older sets any more.
 
-On GitHub: Actions, Hero clips, Run workflow (`.github/workflows/hero-clips.yml`)
-does the same on GitHub's Macs, each hand in parts so no job runs out of
-time. It leaves the set as a download on the run, or publishes it if
-"Publish the set" is ticked.
+On GitHub (`.github/workflows/hero-clips.yml`) it runs by itself after a
+push to main that touches `app/src`, `app/demo` or the lockfile, and
+publishes; it stops after a minute if the hash of those is the published
+set's. It spreads the work out: the plan on a Mac, each hand recorded in
+parts on Macs (5 at once is GitHub's limit), each part encoded a codec at a
+time on Linux runners at once (`--only`), and a last Mac puts the set
+together and publishes it. By hand: Actions, Hero clips, Run workflow
+records whatever the hash, and publishes only if "Publish the set" is
+ticked. Publishing doesn't update the site: that's published on its own.
 
 Options (`node demo/segments/record.mjs ...`):
 
