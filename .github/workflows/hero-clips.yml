@@ -1,10 +1,18 @@
 # Records the website hero's clips and publishes them to the hero-clips
 # pre-release (app/demo/segments/README.md), then the site with them (Site).
 #
-# Runs by itself after a push to main that touches what the clips are made
-# from (the app's UI, the demo, the recorder; not tests), and publishes; if
-# the hash of those is the published set's, it stops after a minute. Or by
-# hand: Actions, Hero clips, Run workflow.
+# Runs by itself when an app release is published, from that release's
+# code, so the hero shows the app people download. If what the clips are
+# made from (the app's UI, the demo, the recorder; not tests) is as it was
+# for the live set, there's nothing to do; if it's as it was for a set
+# recorded ahead (below), that set goes live in minutes; otherwise it records,
+# then publishes.
+#
+# By hand (Actions, Hero clips, Run workflow): from main it records a set
+# and keeps it ready for the next release (the hero-clips-next pre-release),
+# without putting it live, so a release needn't wait for the recording;
+# "Publish" puts it live now instead. From another branch it's a test: the
+# set is kept as a download on the run.
 #
 # Spread over as many runners as GitHub gives at once: plan the loop; record
 # each hand in parts on Macs, a runner each (GitHub gives 5 Macs at once);
@@ -13,23 +21,16 @@
 name: Hero clips
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - app/src/**
-      - app/demo/**
-      - app/package-lock.json
-      - app/svelte.config.js
-      - '!app/**/*.test.*'
-      - '!app/**/*.spec.*'
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the set, and the site with it (off keeps the set as a download on this run)
+        description: Put it live now, and the site with it (off, from main, keeps it ready for the next release)
         type: boolean
         default: false
       only_if_changed:
-        description: Only if the app, the demo or the recorder changed since the published set
+        description: Only if the app, the demo or the recorder changed since the live or ready set
         type: boolean
         default: false
       macs:
@@ -40,7 +41,7 @@ on:
         type: boolean
         default: true
 
-# One at a time. A run under way finishes and publishes; a newer push waits for it.
+# One at a time. A run under way finishes and publishes; a newer one waits for it.
 concurrency:
   group: hero-clips
   cancel-in-progress: false
@@ -54,30 +55,44 @@ defaults:
 
 jobs:
   check:
+    # (An app release, not a pre-release such as hero-clips itself.)
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       record: ${{ steps.check.outputs.record }}
+      promote: ${{ steps.check.outputs.promote }}
       source: ${{ steps.check.outputs.source }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - run: npm ci --ignore-scripts
+      # What to do: nothing, put the ready set live, or record.
       - id: check
         env:
+          LIVE: ${{ github.event_name == 'release' || inputs.publish }}
           ALWAYS: ${{ github.event_name == 'workflow_dispatch' && !inputs.only_if_changed }}
         run: |
           have=$(node demo/segments/record.mjs --print-source)
-          published=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/hero-clips/hero-clips.json" | jq -r .source || true)
+          set_of() { curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$1/hero-clips.json" 2>/dev/null | jq -r .source 2>/dev/null || true; }
+          live=$(set_of hero-clips)
+          ready=$(set_of hero-clips-next)
           echo "source=$have" >> "$GITHUB_OUTPUT"
-          echo "These sources: $have. Published: ${published:-none}."
-          if [ "$ALWAYS" = true ] || [ "$have" != "$published" ]; then
-            echo record=true >> "$GITHUB_OUTPUT"
-          else
-            echo "The published set is up to date: nothing to record."
-            echo record=false >> "$GITHUB_OUTPUT"
+          echo "These sources: $have. Live: ${live:-none}. Ready: ${ready:-none}."
+          record=true promote=false
+          if [ "$ALWAYS" != true ]; then
+            if [ "$have" = "$live" ]; then
+              echo "The live set is up to date: nothing to do."
+              record=false
+            elif [ "$have" = "$ready" ]; then
+              echo "The set made ahead is this code's."
+              record=false
+              [ "$LIVE" = true ] && promote=true
+            fi
           fi
+          echo "record=$record" >> "$GITHUB_OUTPUT"
+          echo "promote=$promote" >> "$GITHUB_OUTPUT"
 
   plan:
     needs: check
@@ -93,7 +108,7 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - run: npm ci
       - env:
-          GPU: ${{ github.event_name == 'push' || inputs.gpu }}
+          GPU: ${{ github.event_name == 'release' || inputs.gpu }}
         run: |
           flags=()
           if [ "$GPU" = true ]; then flags+=(--gpu); fi
@@ -239,16 +254,47 @@ jobs:
         run: |
           made=$(jq -r .source ../site/hero/clips/manifest.json)
           if [ "$made" != "$CHECKED" ]; then echo "::error::the set is $made but the check worked out $CHECKED"; exit 1; fi
-      - if: github.event_name == 'push' || inputs.publish
+      # Live (a release, or "Publish"), or kept ready for the next release
+      # (by hand from main). From another branch, neither.
+      - if: github.event_name == 'release' || inputs.publish
         env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run clips:publish -- --repo "$GITHUB_REPOSITORY"
+      - if: github.event_name == 'workflow_dispatch' && !inputs.publish && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run clips:publish -- --repo "$GITHUB_REPOSITORY" --tag hero-clips-next
+
+  # The set made ahead, for this very code: live as it is, in minutes.
+  promote:
+    needs: check
+    if: needs.check.outputs.promote == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci --ignore-scripts
+      - run: npm run clips:fetch -- --repo "$GITHUB_REPOSITORY" --tag hero-clips-next --force
+      - env:
+          CHECKED: ${{ needs.check.outputs.source }}
+        run: |
+          made=$(jq -r .source ../site/hero/clips/manifest.json)
+          if [ "$made" != "$CHECKED" ]; then echo "::error::the ready set is $made, not $CHECKED"; exit 1; fi
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: npm run clips:publish -- --repo "$GITHUB_REPOSITORY"
 
   # The site with the new set. (A push made with this run's token doesn't
   # start other workflows, so Site is called from here.)
   site:
-    needs: finish
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    needs: [finish, promote]
+    if: >-
+      always() && (github.event_name == 'release' || (inputs.publish && github.ref == 'refs/heads/main'))
+      && (needs.finish.result == 'success' || needs.promote.result == 'success')
     permissions:
       contents: write
     uses: ./.github/workflows/site.yml

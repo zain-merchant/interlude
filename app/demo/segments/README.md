@@ -63,11 +63,25 @@ naming the newest. `app/scripts/hero-clips.mjs` does both ends:
 - **Bump the schema** (`CLIPS_SCHEMA` in `clips.js`, and the manifest the
   recorder writes) only when the player can't play older sets any more.
 
-On GitHub (`.github/workflows/hero-clips.yml`) it runs by itself after a
-push to main that touches `app/src`, `app/demo` or the lockfile (tests
-aside: they're not in the hash either), publishes the set, and then the site
-with it (`.github/workflows/site.yml`). It stops after a minute if the hash
-is the published set's. It spreads the work out: the plan, then the
+On GitHub (`.github/workflows/hero-clips.yml`) it runs by itself when an
+app release is published, from that release's code, so the hero shows the
+app people download, and then publishes the site with it
+(`.github/workflows/site.yml`). What it does depends on the hash of
+`app/src`, `app/demo` and the lockfile (tests aside):
+
+- the live set's: nothing, in a minute;
+- a set recorded ahead's (below): that set goes live, in minutes;
+- anything else: it records, then publishes, about an hour and a half.
+
+To have a release's clips ready when it comes out, run Hero clips by hand
+from main beforehand (Actions, Hero clips, Run workflow, "Publish" off): it
+records and keeps the set in the `hero-clips-next` pre-release, not live.
+If the app's UI, the demo or the recorder change after that, the hash no
+longer matches and the release records again. "Publish" on puts the set
+live straight away instead; from another branch a run is a test, its set
+kept as a download on the run.
+
+It spreads the work out: the plan, then the
 recording split between 5 Macs at once (GitHub's limit), in one go, no Mac
 waiting for another to finish; then each Mac's masters encoded in up to
 four slices, a Linux runner each (`--only`); and a last Mac puts the set
@@ -75,8 +89,7 @@ together and publishes it. `--phase parts --jobs 5` does the split: steps
 of about the same cost a Mac, by each hand's cost a frame and the time it
 takes a Mac to get to its first step (it replays the script there), so a
 Mac may record the end of one hand and then the start of the other. By
-hand: Actions, Hero clips, Run workflow records whatever the hash unless
-"Only if ... changed" is ticked, and publishes only if "Publish" is ticked;
+hand it records whatever the hash unless "Only if ... changed" is ticked;
 "Macs" is there to try other splits, and "GPU" (on) to record in software.
 
 Options (`node demo/segments/record.mjs ...`):
