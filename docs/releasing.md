@@ -25,12 +25,12 @@ signed with it.
    (also as `Interlude.dmg`), the update bundle, its signature and
    `latest.json`. GitHub adds the source code to each release, which the
    GPL asks for.
-3. Publishing the release starts Hero clips, which records the website's
-   hero from it and puts it live with the site, about an hour and a half
-   later. To have it live within minutes instead, run Hero clips by hand
-   from `main` some time before (Publish off): the release uses that set if
-   the app's UI hasn't changed since, and records again if it has
-   (`app/demo/segments/README.md`).
+3. Publishing the release starts the Record site demo workflow, which
+   records the website's hero from it and puts it live with the site, 1 to
+   2 hours later. To have it live within minutes instead, run it by hand
+   from `main` some time before (Publish off): the release uses that
+   recording if the app's UI hasn't changed since, and records again if it
+   has (`app/demo/segments/README.md`).
 
 ## Apple signing
 
@@ -74,7 +74,7 @@ npm --prefix app run site:pages     # prints the push, e.g.:
 git push --force origin <commit>:refs/heads/gh-pages
 ```
 The Site workflow (`.github/workflows/site.yml`) does all of this by
-itself after a push to main that touches `site/`, and after Hero clips
+itself after a push to main that touches `site/`, and after Record site demo
 publishes a new set, which it does for each app release (it builds the hero's demo fresh rather than taking the
 committed one); or Actions, Site, Run workflow.
 

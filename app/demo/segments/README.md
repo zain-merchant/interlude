@@ -63,7 +63,7 @@ naming the newest. `app/scripts/hero-clips.mjs` does both ends:
 - **Bump the schema** (`CLIPS_SCHEMA` in `clips.js`, and the manifest the
   recorder writes) only when the player can't play older sets any more.
 
-On GitHub (`.github/workflows/hero-clips.yml`) it runs by itself when an
+On GitHub (`.github/workflows/record-site-demo.yml`, "Record site demo") it runs by itself when an
 app release is published, from that release's code, so the hero shows the
 app people download, and then publishes the site with it
 (`.github/workflows/site.yml`). What it does depends on the hash of
@@ -73,8 +73,8 @@ app people download, and then publishes the site with it
 - a set recorded ahead's (below): that set goes live, in minutes;
 - anything else: it records, then publishes, about an hour and a half.
 
-To have a release's clips ready when it comes out, run Hero clips by hand
-from main beforehand (Actions, Hero clips, Run workflow, "Publish" off): it
+To have a release's clips ready when it comes out, run Record site demo by hand
+from main beforehand (Actions, Record site demo, Run workflow, "Publish" off): it
 records and keeps the set in the `hero-clips-next` pre-release, not live.
 If the app's UI, the demo or the recorder change after that, the hash no
 longer matches and the release records again. "Publish" on puts the set

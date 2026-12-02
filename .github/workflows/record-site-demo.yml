@@ -8,7 +8,7 @@
 # recorded ahead (below), that set goes live in minutes; otherwise it records,
 # then publishes.
 #
-# By hand (Actions, Hero clips, Run workflow): from main it records a set
+# By hand (Actions, Record site demo, Run workflow): from main it records a set
 # and keeps it ready for the next release (the hero-clips-next pre-release),
 # without putting it live, so a release needn't wait for the recording;
 # "Publish" puts it live now instead. From another branch it's a test: the
@@ -18,7 +18,7 @@
 # each hand in parts on Macs, a runner each (GitHub gives 5 Macs at once);
 # encode each part's masters, a codec at a time, on Linux runners at once;
 # then one Mac puts the set together and publishes it.
-name: Hero clips
+name: Record site demo
 
 on:
   release:

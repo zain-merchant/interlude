@@ -2,7 +2,7 @@
 # `npm run site:pages` and its push do by hand (docs/releasing.md), with the
 # hero's demo built fresh and the newest published clips.
 #
-# Runs after a push to main that touches site/, after Hero clips publishes a
+# Runs after a push to main that touches site/, after Record site demo publishes a
 # new set (it calls this, on an app release or by hand), or by hand. Always from main as it is now, so a
 # run that started earlier never puts back an older site.
 name: Site

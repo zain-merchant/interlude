@@ -50,7 +50,7 @@ const MARK = path.join(CLIPS, '.release.json');
 const [cmd, ...rest] = process.argv.slice(2);
 const args = Object.fromEntries(rest.reduce((a, x, i, all) => (x.startsWith('--') ? [...a, [x.slice(2), all[i + 1]?.startsWith('--') ? true : (all[i + 1] ?? true)]] : a), []));
 // The live set's release, or with --tag hero-clips-next the one kept ready for
-// the next app release (Hero clips run by hand; see README.md).
+// the next app release (Record site demo run by hand; see README.md).
 const TAG = typeof args.tag === 'string' ? args.tag : 'hero-clips';
 if (!/^hero-clips(-[a-z]+)?$/.test(TAG)) die(`--tag ${TAG}: a hero-clips release, as hero-clips or hero-clips-next`);
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'package.json'), 'utf8'));
