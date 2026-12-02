@@ -316,14 +316,20 @@ html[data-switchat="abovemid"] .shot-bar { justify-content: center; }
 /* Under the screen, on one row: the words from its left edge, the step
    control in its middle, the switch to its right edge. */
 html:not([data-switchat]) .shot-bar { justify-content: space-between; }
-html:not([data-switchat]) .shot-bar .shot-tag { order: -1; }
+/* (Lined up with the app's panels rather than its window's edge: the
+   window's dark frame, 12px of the app wide, barely shows against the page,
+   so the panels are the edge the eye takes. The switch, a box itself, is
+   seen against the frame and stays on it.) */
+html:not([data-switchat]) .shot-bar .shot-tag { order: -1; padding-left: calc(12px * var(--s)); }
 html:not([data-switchat]) .shot-bar .hero-steps { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 /* Where the three don't fit on a row: the steps on their own, then the
-   switch and its words under it as before, all centred. */
-@media (max-width: 760px) {
+   switch and its words under it as before, all centred (the words, the
+   steps and the switch need about 800px across; 860px is where the rest of
+   the page goes to one column too). */
+@media (max-width: 860px) {
   html:not([data-switchat]) .shot-bar { justify-content: center; }
   html:not([data-switchat]) .shot-bar .hero-steps { position: static; translate: none; order: -2; flex-basis: 100%; justify-content: center; }
-  html:not([data-switchat]) .shot-bar .shot-tag { order: 1; }
+  html:not([data-switchat]) .shot-bar .shot-tag { order: 1; padding-left: 0; }
 }
 /* Ghosted: plain words and arrows over the record with the tag's dark
    halo, no track, fill or outline, so they don't read as a second switch;
@@ -657,6 +663,9 @@ pre {
    way().) */
 @media (max-width: 960px) {
   .faq-row { grid-template-columns: 1fr; gap: 40px; }
+  /* (The questions take the page's width, as every section above does;
+     cut short at 760px they read as a column missing its other half.) */
+  .faq { max-width: none; }
   .founder { position: static; max-width: 520px; }
 }
 details { border-top: 1px solid var(--line); }
@@ -1614,8 +1623,16 @@ html[data-nav="morph"][data-navacts="island"] .nav[data-acts-in] .nav-actions .b
 .oss[data-look^="poster"] h3 { grid-column: 1; font-size: clamp(44px, 5.4vw, 76px); letter-spacing: -0.045em; line-height: 0.98; margin: 0; }
 .oss[data-look^="poster"] :is(.oss-h1, .oss-h2) { display: block; }
 .oss[data-look^="poster"] .oss-h2 { color: rgb(236 234 228 / 0.45); }
-.oss[data-look^="poster"] p { grid-column: 2; grid-row: 1; align-self: end; margin: 0 0 64px; }
+/* Beside the heading, the words and under them the buttons, each in a row
+   of its own (the heading spans both, foot to foot with the buttons), so
+   however many lines the words take or whether the buttons wrap, neither
+   runs into the other. */
+.oss[data-look^="poster"] p { grid-column: 2; grid-row: 1; align-self: end; margin: 0; }
 .oss[data-look^="poster"] .oss-links { grid-column: 2; grid-row: 1; align-self: end; }
+@media (min-width: 861px) {
+  .oss[data-look^="poster"] h3 { grid-row: 1 / 3; align-self: end; }
+  .oss[data-look^="poster"] .oss-links { grid-row: 2; margin-top: -20px; }
+}
 .oss[data-look^="poster"] .oss-log { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 24px; padding: 14px 0; border-top: 1px solid rgb(255 255 255 / 0.1); border-bottom: 1px solid rgb(255 255 255 / 0.1); }
 .oss[data-look^="poster"] .oss-log h4 { border: 0; padding: 0; }
 .oss[data-look^="poster"] .oss-commits { display: none; }
