@@ -30,6 +30,7 @@
 //     onReady, onLevels, onPhase, onFail });
 //   clips.setHand('controller'); clips.setPaused(true); clips.setVars({...});
 //   clips.goTo(i)         plays from step i's start (onStep(i) as each starts).
+//   clips.place           { t, len, paused }: how far into the step it is.
 //   clips.prepare(true)   the hand may be about to switch (pointer on the
 //                         toggle): the twin starts, in step, under the clip.
 // The newest manifest this player plays (its "schema"; none means 1). A set
@@ -941,6 +942,8 @@ export async function mountClips(host, opts = {}) {
       clearLinks();
       start(hand, pos, true);
     },
+    /** Where the playing step is: seconds into it, its length, and whether it's paused. */
+    get place() { return cur?.app ? { t: cur.app.currentTime, len: cur.tl.level.length / M.fps, paused: paused || cur.app.paused } : null; },
     get codec() { return codec; }, get hand() { return hand; }, get step() { return pos; }, get slow() { return slow; },
     /** Switches to `h` as a step ends, once its clips for that step are in (onSwitch tells the page). */
     switchAtBoundary(h) { pending = h; const n = (pos + 1) % N; appClip(h, n, true); if (h === 'controller') ctlClip(h, n, true); },

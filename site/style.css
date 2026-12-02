@@ -209,17 +209,22 @@ html[data-hero][data-herotext="card"][data-cardblock] .menu-foot .dl-cap.menu-ca
    the music (--level, 0 to 1, sent by the app). */
 .stage-frame {
   --level: 0;
+  --app-r: 40px;
   position: relative;
 }
 .screen {
   position: relative;
   aspect-ratio: 1440 / 900;
-  /* The app's own corner at this scale: its panels' 16px plus its 12px margin. */
-  border-radius: calc(28px * var(--s));
+  /* The app's own corner at this scale: the screenshot and the clips draw
+     its window with a round 40px corner (measured on their pixels), black
+     past it, so the frame rounds the same: any tighter and that black shows
+     at the corners. */
+  border-radius: calc(var(--app-r) * var(--s));
   background: #09090b;
   box-shadow: 0 40px 120px rgb(0 0 0 / 0.6);
 }
 .screen picture { display: contents; border-radius: inherit; }
+.screen .hero-clips .app-host { border-radius: var(--app-r); }
 .screen .poster { width: 100%; border-radius: inherit; transition: opacity 0.6s ease-out; }
 .screen .live {
   position: absolute;
@@ -242,8 +247,8 @@ html[data-hero][data-herotext="card"][data-cardblock] .menu-foot .dl-cap.menu-ca
    920 tall: the app's 900 and clear space), so the controller rises from
    just above the toggle. The strip opens at once; it closes only after
    the controller has gone back down, so it never cuts it off. */
-.stage-frame[data-live] .screen { overflow: visible; clip-path: inset(0 0 0 0 round calc(28px * var(--s))); transition: clip-path 0s linear var(--glide-ms); }
-.stage-frame[data-live][data-mode="controller"] .screen { clip-path: inset(0 -40px calc(-1 * var(--ctl-out, 60px) * var(--s)) -40px round calc(28px * var(--s)) calc(28px * var(--s)) 0 0); transition-delay: 0s; }
+.stage-frame[data-live] .screen { overflow: visible; clip-path: inset(0 0 0 0 round calc(var(--app-r) * var(--s))); transition: clip-path 0s linear var(--glide-ms); }
+.stage-frame[data-live][data-mode="controller"] .screen { clip-path: inset(0 -40px calc(-1 * var(--ctl-out, 60px) * var(--s)) -40px round calc(var(--app-r) * var(--s)) calc(var(--app-r) * var(--s)) 0 0); transition-delay: 0s; }
 /* Live, the app draws its own edge and shadow (it moves within the frame). */
 .stage-frame[data-live] .screen { background: none; box-shadow: none; }
 /* The screenshot's edge, until the live app (which draws its own) takes over:
@@ -302,35 +307,54 @@ html[data-switchat="belowleft"] .shot-bar { justify-content: space-between; }
 @media (min-width: 1061px) { html[data-switchat="belowleft"] .shot-bar { margin-top: 18px; } }
 html[data-switchat^="above"] .shot-bar { order: -1; justify-content: flex-start; margin: 0 0 22px; }
 html[data-switchat="abovemid"] .shot-bar { justify-content: center; }
-/* The step the video is showing, just over the screen on its left, the
-   back arrow's point on the screen's edge (the button reaches past it): its name
-   between a step back and a step on. Ghosted, no track or fill, so it
-   doesn't read as a second switch: plain words with the same dark halo as
-   the tag, a little dimmer, coming up to full white under the pointer.
-   As wide as the longest name, so it never moves as the names change, and
-   out of the flow, so the screen doesn't move when it appears. */
+/* The step the video is showing: its name between a step back and a step
+   on. As wide as the longest name, so nothing moves as the names change. */
 .hero-steps {
-  position: absolute; left: -14px; bottom: 100%; margin-bottom: 6px; z-index: 1;
-  display: inline-grid; grid-template-columns: 32px 13ch 32px; align-items: center;
-  --halo: 0 1px 2px rgb(9 9 11 / 0.9), 0 0 14px rgb(9 9 11 / 0.95), 0 0 28px rgb(9 9 11 / 0.8);
+  display: inline-grid; grid-template-columns: 32px auto 32px; column-gap: 2px; align-items: center;
 }
 .hero-steps[hidden] { display: none; }
-/* With the switch over the screen (Try), the bar's row is the one above
-   it: on that row's right instead. */
-html[data-switchat^="above"] .hero-steps { left: auto; right: 0; bottom: auto; top: 6px; margin: 0; }
-.step-name { text-align: center; color: rgb(244 243 239 / 0.72); font: 500 13.5px var(--font); white-space: nowrap; text-shadow: var(--halo); }
-.step-go {
-  display: grid; place-items: center; width: 32px; height: 36px; padding: 0; border: 0; border-radius: 8px;
-  background: none; color: rgb(244 243 239 / 0.5); cursor: pointer; transition: color 0.15s;
-  filter: drop-shadow(0 1px 2px rgb(9 9 11 / 0.9)) drop-shadow(0 0 8px rgb(9 9 11 / 0.8));
+/* Under the screen, on one row: the words from its left edge, the step
+   control in its middle, the switch to its right edge. */
+html:not([data-switchat]) .shot-bar { justify-content: space-between; }
+html:not([data-switchat]) .shot-bar .shot-tag { order: -1; }
+html:not([data-switchat]) .shot-bar .hero-steps { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+/* Where the three don't fit on a row: the steps on their own, then the
+   switch and its words under it as before, all centred. */
+@media (max-width: 760px) {
+  html:not([data-switchat]) .shot-bar { justify-content: center; }
+  html:not([data-switchat]) .shot-bar .hero-steps { position: static; translate: none; order: -2; flex-basis: 100%; justify-content: center; }
+  html:not([data-switchat]) .shot-bar .shot-tag { order: 1; }
 }
+/* Ghosted: plain words and arrows over the record with the tag's dark
+   halo, no track, fill or outline, so they don't read as a second switch;
+   the arrows come up to full white under the pointer. Under the name, a thin
+   line fills from the left over the step's length (index.html, syncFill).
+   The arrows get a soft fill under the pointer. */
+.step-go, .step-pick {
+  height: 36px; padding: 0; border: 0; border-radius: 10px; background: none;
+  color: rgb(244 243 239 / 0.6); transition: color 0.15s, background-color 0.15s;
+}
+.step-go { display: grid; place-items: center; width: 32px; cursor: pointer; filter: drop-shadow(0 1px 2px rgb(9 9 11 / 0.9)) drop-shadow(0 0 8px rgb(9 9 11 / 0.8)); }
+.step-pick {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: calc(13ch + 28px); padding: 0 14px 6px; color: rgb(244 243 239 / 0.8); font: 500 13.5px var(--font);
+  text-shadow: 0 1px 2px rgb(9 9 11 / 0.9), 0 0 14px rgb(9 9 11 / 0.95), 0 0 28px rgb(9 9 11 / 0.8);
+}
+.step-pick::after, .step-fill {
+  content: ''; position: absolute; left: 14px; right: 14px; bottom: 3px; height: 2px; border-radius: 1px; pointer-events: none;
+}
+.step-pick::after { background: rgb(244 243 239 / 0.14); }
+.step-fill { z-index: 1; background: rgb(244 243 239 / 0.6); transform-origin: 0 50%; transform: scaleX(0); }
+.step-name { position: relative; text-align: center; white-space: nowrap; }
 .step-go svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-@media (hover: hover) and (pointer: fine) { .step-go:hover { color: #f4f3ef; } }
-.step-go:active { color: #f4f3ef; }
+@media (hover: hover) and (pointer: fine) { .step-go:hover { color: #f4f3ef; background: rgb(255 255 255 / 0.07); } }
+.step-go:active { color: #f4f3ef; background: rgb(255 255 255 / 0.1); }
 .step-go:active svg { translate: var(--nudge, 0) 0; }
 .step-go[data-by="-1"] { --nudge: -1px; }
 .step-go[data-by="1"] { --nudge: 1px; }
-.step-go:focus-visible { outline: 2px solid var(--deck-a, #8fc7ff); outline-offset: -2px; }
+/* The list: over the screen, from the name, a round of the steps in two
+   mixes; the one playing is ticked. */
+.step-go:focus-visible { outline: 2px solid var(--deck-a, #8fc7ff); outline-offset: 0; }
 /* Plain words, no badge: full-strength white, a weight up, with a soft
    dark halo behind the letters so they read over the record. */
 .shot-tag { display: inline-flex; align-items: center; height: 36px; color: #f4f3ef; font-size: 13.5px; font-weight: 500; text-shadow: 0 1px 2px rgb(9 9 11 / 0.9), 0 0 14px rgb(9 9 11 / 0.95), 0 0 28px rgb(9 9 11 / 0.8); }
@@ -2488,7 +2512,7 @@ html:is([data-btngrain="over"], [data-btngrain="github"]) :is(.cta .btn, .switch
    it lands (index.html, land): the feature cards' glint (the "connected" tag,
    the folder's row), its slant and its pace, turned to run from top to
    bottom. (data-arrive="screen": the one before it.) */
-.arrive { position: absolute; inset: 0; z-index: 3; overflow: hidden; border-radius: calc(28px * var(--s)); pointer-events: none; display: none; }
+.arrive { position: absolute; inset: 0; z-index: 3; overflow: hidden; border-radius: calc(var(--app-r, 40px) * var(--s)); pointer-events: none; display: none; }
 .arrive.go { display: block; animation: arrive-end 2.1s step-end both; }
 .arrive.go::before {
   content: ''; position: absolute; left: -2%; right: -2%; top: 0; height: 60%;

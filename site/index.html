@@ -58,7 +58,7 @@
   <!-- Geist, served from here (no other site to reach before the page can
        draw its text); the Latin file is fetched straight away. -->
   <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=20261202c">
+  <link rel="stylesheet" href="style.css?v=20261202s">
   <script>
     // (The phone preview's frame, opened by this same site with the Tune
     // panel showing; nothing for anyone else.)
@@ -930,14 +930,6 @@
     </section>
 
     <section class="shot wrap" aria-label="Interlude in action">
-      <!-- Over the screen, on its right: what the video is showing now, with
-         a step back and on. Only with the recorded clips (they can be
-         jumped through). -->
-      <div class="hero-steps" role="group" aria-label="What it's showing" hidden>
-        <button type="button" class="step-go" data-by="-1" aria-label="Back a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
-        <span class="step-name" aria-live="polite"></span>
-        <button type="button" class="step-go" data-by="1" aria-label="On a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
-      </div>
       <div class="stage-frame" data-mode="mouse">
         <div class="glow" aria-hidden="true"></div>
         <div class="screen">
@@ -953,7 +945,8 @@
           <iframe class="live" title="Interlude mixing one track into the next" tabindex="-1" aria-hidden="true" data-src="demo/hero.html?v=20261120a"></iframe>
         </div>
       </div>
-      <!-- Under the screen: what plays it, the mouse or a controller. -->
+      <!-- Under the screen: what plays it (the mouse or a controller), and the
+           step the video is showing. -->
       <div class="shot-bar">
         <div class="switch" role="radiogroup" aria-label="Play it with" data-mode="mouse">
           <button type="button" role="radio" aria-checked="true" data-mode="mouse">
@@ -965,6 +958,14 @@
           <i class="thumb" aria-hidden="true"></i><i class="grain grain--btn" aria-hidden="true"></i>
         </div>
         <span class="shot-tag">Works with 150+ MIDI controllers</span>
+        <!-- In the middle, under the screen: the step the video is showing,
+             with a step back and on. Only with the recorded clips (they can
+             be jumped through). -->
+        <div class="hero-steps" role="group" aria-label="What it's showing" hidden>
+          <button type="button" class="step-go" data-by="-1" aria-label="Back a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          <span class="step-pick"><i class="step-fill" aria-hidden="true"></i><span class="step-name" aria-live="polite"></span></span>
+          <button type="button" class="step-go" data-by="1" aria-label="On a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+        </div>
       </div>
     </section>
 
@@ -1965,7 +1966,7 @@
           clipsHost.setAttribute('aria-hidden', 'true');
           live.after(clipsHost);
           try {
-            const { mountClips } = await import('./hero/clips.js?v=20261201a');
+            const { mountClips } = await import('./hero/clips.js?v=20261202a');
             clips = await mountClips(clipsHost, {
               base: 'hero/clips/', hand: mode, paused: true, log: q.has('log'),
               onStep: (i) => showStep(i),
@@ -2029,10 +2030,39 @@
         stepsEl.hidden = false;
         const name = nameOf(clips.steps, i);
         if (stepName.textContent !== name) stepName.textContent = name;
+        stepStarted();
       }
+      // The line under the step's name fills from the left as the step
+      // plays: one linear animation a step, from where it is to its end,
+      // started again only when it's drifted (a check every half second, no
+      // frame callbacks), and paused with the clips.
+      const fill = stepsEl.querySelector('.step-fill');
+      const stillFill = matchMedia('(prefers-reduced-motion: reduce)');
+      let fillAnim = null, fillFrom = 0;
+      function syncFill(force) {
+        const p = clips?.place;
+        if (!p || !p.len) return;
+        const f = Math.min(1, p.t / p.len);
+        if (stillFill.matches) { fill.style.transform = `scaleX(${f})`; return; }
+        const done = fillAnim?.effect.getComputedTiming().progress;
+        const at = fillAnim ? fillFrom + (1 - fillFrom) * (done ?? 1) : -1;
+        if (!force && fillAnim && Math.abs(at - f) < 0.02) {
+          if (p.paused && fillAnim.playState === 'running') fillAnim.pause();
+          else if (!p.paused && fillAnim.playState === 'paused') fillAnim.play();
+          return;
+        }
+        fillAnim?.cancel();
+        fillFrom = f;
+        fillAnim = fill.animate([{ transform: `scaleX(${f})` }, { transform: 'scaleX(1)' }], { duration: Math.max(1, (p.len - p.t) * 1000), easing: 'linear', fill: 'forwards' });
+        if (p.paused) fillAnim.pause();
+      }
+      setInterval(() => { if (!stepsEl.hidden && !document.hidden) syncFill(); }, 500);
+      // (A step starts with its clip at 0, before it plays: once more just after.)
+      const stepStarted = () => { syncFill(true); setTimeout(() => syncFill(true), 250); };
       stepsEl.addEventListener('click', (e) => {
+        if (!clips) return;
         const b = e.target.closest('.step-go');
-        if (!b || !clips) return;
+        if (!b) return;
         // (Picking a step is like picking a hand: no switching by itself after it.)
         touched = true;
         clips.goTo((shownStep < 0 ? clips.step : shownStep) + Number(b.dataset.by));
@@ -3198,7 +3228,7 @@
       const st = window.tryState || {};
       // (?squircles=off turns it off; the Try group has both controls.)
       if (st.sqOn === false) { stop?.(); stop = null; return; }
-      sqMod ??= await import('./squircles.js?v=20261123h').catch(() => null);
+      sqMod ??= await import('./squircles.js?v=20261202a').catch(() => null);
       if (!sqMod) return;
       stop?.();
       document.documentElement.dataset.squircles = String(Math.max(0, Math.min(100, st.smooth ?? 60)));
