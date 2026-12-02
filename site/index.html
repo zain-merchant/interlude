@@ -58,7 +58,7 @@
   <!-- Geist, served from here (no other site to reach before the page can
        draw its text); the Latin file is fetched straight away. -->
   <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=20261201a">
+  <link rel="stylesheet" href="style.css?v=20261202a">
   <script>
     // (The phone preview's frame, opened by this same site with the Tune
     // panel showing; nothing for anyone else.)
@@ -930,6 +930,14 @@
     </section>
 
     <section class="shot wrap" aria-label="Interlude in action">
+      <!-- Over the screen, on its right: what the video is showing now, with
+         a step back and on. Only with the recorded clips (they can be
+         jumped through). -->
+      <div class="hero-steps" role="group" aria-label="What it's showing" hidden>
+        <button type="button" class="step-go" data-by="-1" aria-label="Back a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+        <span class="step-name" aria-live="polite"></span>
+        <button type="button" class="step-go" data-by="1" aria-label="On a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+      </div>
       <div class="stage-frame" data-mode="mouse">
         <div class="glow" aria-hidden="true"></div>
         <div class="screen">
@@ -957,13 +965,6 @@
           <i class="thumb" aria-hidden="true"></i><i class="grain grain--btn" aria-hidden="true"></i>
         </div>
         <span class="shot-tag">Works with 150+ MIDI controllers</span>
-        <!-- What the video is showing now, with a step back and on. Only
-             with the recorded clips (they can be jumped through). -->
-        <div class="hero-steps" role="group" aria-label="What it's showing" hidden>
-          <button type="button" class="step-go" data-by="-1" aria-label="Back a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
-          <span class="step-name" aria-live="polite"></span>
-          <button type="button" class="step-go" data-by="1" aria-label="On a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
-        </div>
       </div>
     </section>
 
