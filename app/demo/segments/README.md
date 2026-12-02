@@ -78,8 +78,10 @@ from main beforehand (Actions, Record site demo, Run workflow, "Publish" off): i
 records and keeps the set in the `hero-clips-next` pre-release, not live.
 If the app's UI, the demo or the recorder change after that, the hash no
 longer matches and the release records again. "Publish" on puts the set
-live straight away instead; from another branch a run is a test, its set
-kept as a download on the run.
+live straight away instead (the prepared set, if it's this code's); from
+another branch a run is a test, its set kept as a download on the run.
+Only one runs at a time, the newest winning: a release that comes out
+while an earlier one is still recording stops it and records its own.
 
 It spreads the work out: the plan, then the
 recording split between 5 Macs at once (GitHub's limit), in one go, no Mac

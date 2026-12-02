@@ -41,10 +41,13 @@ on:
         type: boolean
         default: true
 
-# One at a time. A run under way finishes and publishes; a newer one waits for it.
+# One at a time, the newest winning: a run that starts (a release out soon
+# after another, say) stops one under way, whose set would have been live
+# only until this one's. (A set is published archive first, then the index
+# pointing at it, so a run stopped mid-publish leaves the last whole set.)
 concurrency:
   group: hero-clips
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -81,7 +84,10 @@ jobs:
           echo "source=$have" >> "$GITHUB_OUTPUT"
           echo "These sources: $have. Live: ${live:-none}. Ready: ${ready:-none}."
           record=true promote=false
-          if [ "$ALWAYS" != true ]; then
+          if [ "$LIVE" = true ] && [ "$have" = "$ready" ]; then
+            echo "The set made ahead is this code's: it goes live."
+            record=false promote=true
+          elif [ "$ALWAYS" != true ]; then
             if [ "$have" = "$live" ]; then
               echo "The live set is up to date: nothing to do."
               record=false
