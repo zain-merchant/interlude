@@ -3,8 +3,8 @@
 // in a rolling pre-release tagged `hero-clips`. See "Where the clips live"
 // in app/demo/segments/README.md.
 //
-//   node scripts/hero-clips.mjs fetch    [--repo owner/name] [--force]
-//   node scripts/hero-clips.mjs publish  [--repo owner/name]
+//   node scripts/hero-clips.mjs fetch    [--repo owner/name] [--force] [--tag hero-clips-next]
+//   node scripts/hero-clips.mjs publish  [--repo owner/name] [--tag hero-clips-next]
 //   node scripts/hero-clips.mjs pages
 //
 // fetch    downloads the newest set into site/hero/clips/ and the poster
@@ -24,6 +24,9 @@
 //          (the Site workflow). --built-demo takes site/demo as built
 //          (npm run build:site), not as committed.
 //
+// --tag hero-clips-next: the set kept ready for the next app release, in a
+// pre-release of its own, instead of the live one.
+//
 // The repo: --repo, else $HERO_CLIPS_REPO, else "config.heroClipsRepo" in
 // app/package.json.
 import { execFileSync } from 'node:child_process';
@@ -38,7 +41,6 @@ const SITE = path.join(ROOT, 'site');
 const CLIPS = path.join(SITE, 'hero', 'clips');
 const IMG = path.join(SITE, 'img');
 const POSTER = ['screenshot.jpg', 'screenshot-1x.jpg', 'screenshot.avif', 'screenshot-1x.avif'];
-const TAG = 'hero-clips';
 // The release's own index of the newest set (uploaded after its archive).
 const INDEX = 'hero-clips.json';
 // Which set this copy has, from where (written by fetch and publish; a set
@@ -47,6 +49,10 @@ const MARK = path.join(CLIPS, '.release.json');
 
 const [cmd, ...rest] = process.argv.slice(2);
 const args = Object.fromEntries(rest.reduce((a, x, i, all) => (x.startsWith('--') ? [...a, [x.slice(2), all[i + 1]?.startsWith('--') ? true : (all[i + 1] ?? true)]] : a), []));
+// The live set's release, or with --tag hero-clips-next the one kept ready for
+// the next app release (Record site demo run by hand; see README.md).
+const TAG = typeof args.tag === 'string' ? args.tag : 'hero-clips';
+if (!/^hero-clips(-[a-z]+)?$/.test(TAG)) die(`--tag ${TAG}: a hero-clips release, as hero-clips or hero-clips-next`);
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'package.json'), 'utf8'));
 const REPO = args.repo ?? process.env.HERO_CLIPS_REPO ?? pkg.config?.heroClipsRepo;
 if (!/^[\w.-]+\/[\w.-]+$/.test(REPO ?? '')) die(`no repo: pass --repo owner/name (got ${REPO})`);
@@ -180,8 +186,11 @@ function publish() {
     try { release = JSON.parse(gh(['release', 'view', TAG, '--json', 'isPrerelease,assets'], { quiet: true })); } catch { /* none yet */ }
     if (!release) {
       say(`making the pre-release ${TAG} in ${REPO}`);
-      gh(['release', 'create', TAG, '--prerelease', '--latest=false', '--title', 'Hero clips (rolling)',
-        '--notes', 'The website hero\'s recorded clips, replaced with each new set. Not an app release: `npm --prefix app run clips:fetch` puts the newest set into site/. See app/demo/segments/README.md.']);
+      const live = TAG === 'hero-clips';
+      gh(['release', 'create', TAG, '--prerelease', '--latest=false', '--title', live ? 'Hero clips (rolling)' : `Hero clips (${TAG.slice(11)}, not live)`,
+        '--notes', live
+          ? 'The website hero\'s recorded clips, replaced with each new set. Not an app release: `npm --prefix app run clips:fetch` puts the newest set into site/. See app/demo/segments/README.md.'
+          : 'A set of the website hero\'s clips recorded ahead, kept ready: the next app release puts it live if the app is still as it was recorded. Not an app release. See app/demo/segments/README.md.']);
       release = { assets: [] };
     } else if (!release.isPrerelease) gh(['release', 'edit', TAG, '--prerelease', '--latest=false']);
     // The set before this one stays too, for a page still holding its manifest.
