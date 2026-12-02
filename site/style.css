@@ -284,25 +284,39 @@ html[data-hero][data-herotext="card"][data-cardblock] .menu-foot .dl-cap.menu-ca
   --hang: calc((var(--ctl-down, 24px) + 3px) * var(--s));
   margin: max(28px, calc(var(--hang) + var(--switch-gap, 7px))) 0 0;
 }
+/* Its place leaves the controller room, so nothing below the hero moves as
+   it comes and goes; but with the mouse the bar rides up close under the
+   screen, and comes down with the controller, on the same spring and a
+   beat behind the screen as it does (clips.js, .desk). Not where the bar
+   isn't under the controller (left, or over the screen). */
+html:not([data-switchat="belowleft"], [data-switchat^="above"]) .shot-bar {
+  translate: 0 0;
+  transition: translate var(--smooth-ms) var(--smooth) var(--hw-delay, 110ms);
+}
+html:not([data-switchat="belowleft"], [data-switchat^="above"]) .stage-frame[data-mode="mouse"] ~ .shot-bar {
+  translate: 0 calc(-1 * max(0px, max(28px, calc(var(--hang) + var(--switch-gap, 7px))) - var(--bar-close, 18px)));
+  transition: translate var(--smooth-ms) var(--smooth);
+}
+@media (prefers-reduced-motion: reduce) { .shot-bar { transition: none !important; } }
 html[data-switchat="belowleft"] .shot-bar { justify-content: space-between; }
 @media (min-width: 1061px) { html[data-switchat="belowleft"] .shot-bar { margin-top: 18px; } }
 html[data-switchat^="above"] .shot-bar { order: -1; justify-content: flex-start; margin: 0 0 22px; }
 html[data-switchat="abovemid"] .shot-bar { justify-content: center; }
-/* The step the video is showing, just over the screen's right edge: its name
+/* The step the video is showing, just over the screen, centred: its name
    between a step back and a step on. Ghosted, no track or fill, so it
    doesn't read as a second switch: plain words with the same dark halo as
    the tag, a little dimmer, coming up to full white under the pointer.
    As wide as the longest name, so it never moves as the names change, and
    out of the flow, so the screen doesn't move when it appears. */
 .hero-steps {
-  position: absolute; right: 0; bottom: 100%; margin-bottom: 6px; z-index: 1;
+  position: absolute; left: 50%; translate: -50% 0; bottom: 100%; margin-bottom: 6px; z-index: 1;
   display: inline-grid; grid-template-columns: 32px 13ch 32px; align-items: center;
   --halo: 0 1px 2px rgb(9 9 11 / 0.9), 0 0 14px rgb(9 9 11 / 0.95), 0 0 28px rgb(9 9 11 / 0.8);
 }
 .hero-steps[hidden] { display: none; }
 /* With the switch over the screen (Try), the bar's row is the one above
    it: on that row's right instead. */
-html[data-switchat^="above"] .hero-steps { bottom: auto; top: 6px; margin: 0; }
+html[data-switchat^="above"] .hero-steps { left: auto; right: 0; translate: none; bottom: auto; top: 6px; margin: 0; }
 .step-name { text-align: center; color: rgb(244 243 239 / 0.72); font: 500 13.5px var(--font); white-space: nowrap; text-shadow: var(--halo); }
 .step-go {
   display: grid; place-items: center; width: 32px; height: 36px; padding: 0; border: 0; border-radius: 8px;

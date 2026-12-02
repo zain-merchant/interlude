@@ -58,7 +58,7 @@
   <!-- Geist, served from here (no other site to reach before the page can
        draw its text); the Latin file is fetched straight away. -->
   <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=20261202a">
+  <link rel="stylesheet" href="style.css?v=20261202b">
   <script>
     // (The phone preview's frame, opened by this same site with the Tune
     // panel showing; nothing for anyone else.)
@@ -2109,7 +2109,15 @@
         // (The feature cards' glint, turned to run from top to bottom: across
         // the controller as it comes in, where it's in view or being brought
         // into it; else down the screen, so the eye goes down to it.)
-        if (how === 'card' && v && (moving || v.share >= 0.5)) { clips?.glint?.(); return; }
+        // With the controller in view, the light goes down the screen first
+        // and on across the controller, as it gets there: the eye follows it
+        // down to the controller.
+        if (how === 'card' && v && (moving || v.share >= 0.5)) {
+          arrive.classList.remove('go'); void arrive.offsetWidth; arrive.classList.add('go');
+          const glide = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--glide-ms')) || 977;
+          setTimeout(() => clips?.glint?.(), 0.62 * 1.9 * glide);
+          return;
+        }
         if (moving || !v || v.share >= 0.5) return;
         arrive.classList.remove('go'); void arrive.offsetWidth; arrive.classList.add('go');
       };
