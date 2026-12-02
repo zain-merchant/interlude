@@ -394,6 +394,9 @@ if (PHASE === 'all' || PHASE === 'plan') {
           const e = Math.min(r, beat - r);
           if (!best || e < best.e - 1e-9) best = { f, e };
         }
+        // (No padding of up to 4 s comes closer: within 6 ms, a fifth of a
+        // pixel on the waveforms, that's as round as it gets.)
+        if (best.f === 0 && Math.abs(d) <= 0.006 && compareLoose(s0, s1)) { log(`  as close as padding gets: ${(d * 1000).toFixed(1)} ms`); break; }
         if (best.f === 0) throw new Error(`the cycle drifts ${(d * 1000).toFixed(1)} ms and no padding brings it round`);
         pad += best.f;
         last.len[padAt] += best.f * FRAME;

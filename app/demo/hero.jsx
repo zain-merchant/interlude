@@ -872,7 +872,9 @@ async function mark(a, name) {
  * view settles before it's played.
  */
 async function settle(a) {
-  if (arrived || (mode === 'controller' && !$('.hw[data-shown]'))) {
+  // (data-shown is the desk's, set as the controller rises: the plate never
+  // has it, so asking the plate made every controller move wait.)
+  if (arrived || (mode === 'controller' && !$('.desk[data-shown]'))) {
     arrived = false;
     await a.wait(1100);
   }
