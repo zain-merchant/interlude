@@ -721,8 +721,14 @@ details p { margin: 0; padding-bottom: 20px; color: var(--fg-2); max-width: 62ch
 .small-print { color: var(--fg-3); font-size: 13px; }
 .legal { margin-top: 14px; max-width: 36em; font-size: 12px; line-height: 1.6; color: var(--fg-3); opacity: 0.8; }
 
+/* The six feature cards: three across while each still gets about the
+   300px its picture was drawn at, then two (six split evenly), then one
+   on a phone. (The install steps are three, so they go from three to one:
+   two across would leave one alone on its own row.) */
+@media (max-width: 1000px) { .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .groups { grid-template-columns: 1fr; } }
 @media (max-width: 860px) {
-  .steps, .groups { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr; }
   .links { display: none; }
   .nav-row { justify-content: space-between; }
   .hero { padding-top: 64px; }
