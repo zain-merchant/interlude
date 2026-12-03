@@ -358,6 +358,88 @@ html:not([data-switchat]) .shot-bar .hero-steps { position: absolute; left: 50%;
 .step-go:active svg { translate: var(--nudge, 0) 0; }
 .step-go[data-by="-1"] { --nudge: -1px; }
 .step-go[data-by="1"] { --nudge: 1px; }
+/* Step control: looks being tried (Tune, Try, Controller, "Step control";
+   index.html). Each is html[data-steplook]; none is the look as it was.
+   --p is the step's progress, 0 to 1, animated with the clips. */
+@property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
+.step-ring, .step-num, .step-dots { display: none; }
+.step-ring circle { fill: none; stroke-width: 1.6; }
+.step-ring circle:first-child { stroke: rgb(244 243 239 / 0.16); }
+.step-ring circle + circle { stroke: rgb(244 243 239 / 0.75); stroke-linecap: round; stroke-dasharray: var(--p) 1; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.step-dots i { display: block; border-radius: 99px; background: rgb(244 243 239 / 0.18); }
+.step-dots i[data-done] { background: rgb(244 243 239 / 0.5); }
+html[data-steplook] .step-pick { padding: 0 12px; }
+html[data-steplook] .step-name { line-height: 36px; }
+
+/* 1 Tidied: the name on the arrows' centre line; the line hung just under
+   it and only 40px long, so it reads as a mark under the word, not a bar. */
+html[data-steplook="tuned"] .step-pick::after, html[data-steplook="tuned"] .step-fill { left: calc(50% - 20px); right: auto; width: 40px; bottom: 4px; height: 1.5px; }
+
+/* 2 Ring: a small ring before the name fills round over the step; no line. */
+html[data-steplook="ring"] .step-pick { gap: 8px; width: calc(13ch + 46px); }
+html[data-steplook="ring"] .step-pick::after, html[data-steplook="ring"] .step-fill { display: none; }
+html[data-steplook="ring"] .step-pick > .step-ring { display: block; width: 14px; height: 14px; flex: none; filter: drop-shadow(0 0 6px rgb(9 9 11 / 0.9)); }
+
+/* 3 Number and name: "3/12" in mono, dim, then the name; the line goes. */
+html[data-steplook="count"] .step-pick { gap: 9px; width: calc(13ch + 64px); justify-content: flex-start; }
+html[data-steplook="count"] .step-pick::after, html[data-steplook="count"] .step-fill { display: none; }
+html[data-steplook="count"] .step-num { display: block; min-width: 4.2ch; text-align: right; font: 500 12px var(--mono, ui-monospace, monospace); color: rgb(244 243 239 / 0.42); font-variant-numeric: tabular-nums; }
+
+/* 4 A dot a step: a row of tiny dots under the name, the ones done brighter,
+   the one playing a short bar that fills. */
+html[data-steplook="dots"] .step-pick::after, html[data-steplook="dots"] .step-fill { display: none; }
+html[data-steplook="dots"] .step-name { line-height: 30px; translate: 0 -3px; }
+html[data-steplook="dots"] .step-dots { display: flex; position: absolute; left: 50%; bottom: 4px; translate: -50% 0; gap: 4px; align-items: center; }
+html[data-steplook="dots"] .step-dots i { width: 3px; height: 3px; }
+html[data-steplook="dots"] .step-dots i[data-on] { width: 14px; background: linear-gradient(90deg, rgb(244 243 239 / 0.8) calc(var(--p) * 100%), rgb(244 243 239 / 0.2) 0); }
+
+/* 5 In a quiet pill: one rounded surface round all three, the step's
+   progress a faint wash filling it from the left. */
+html[data-steplook="pill"] .hero-steps { position: relative; padding: 3px; border-radius: 999px; background: rgb(18 18 21 / 0.72); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); overflow: hidden; }
+html[data-steplook="pill"] .hero-steps::before { content: ''; position: absolute; inset: 0; background: rgb(255 255 255 / 0.045); transform-origin: 0 50%; transform: scaleX(var(--p)); pointer-events: none; }
+html[data-steplook="pill"] :is(.step-go, .step-pick) { height: 30px; border-radius: 999px; filter: none; text-shadow: none; }
+html[data-steplook="pill"] .step-name { line-height: 30px; }
+html[data-steplook="pill"] .step-pick::after, html[data-steplook="pill"] .step-fill { display: none; }
+
+/* 6 Name only: the arrows show when the pointer comes near (always on a
+   touch screen, where there's no hover); the short line stays. */
+html[data-steplook="hover"] .step-pick::after, html[data-steplook="hover"] .step-fill { left: calc(50% - 20px); right: auto; width: 40px; bottom: 4px; height: 1.5px; }
+@media (hover: hover) and (pointer: fine) {
+  html[data-steplook="hover"] .step-go { opacity: 0; transition: opacity 0.2s, color 0.15s, background-color 0.15s; }
+  html[data-steplook="hover"] .hero-steps:is(:hover, :focus-within) .step-go { opacity: 1; }
+}
+
+/* 7 Segments above: a short segment a step over the name (as in a stories
+   viewer), the one playing filling; no line under the name. */
+html[data-steplook="stories"] .step-pick::after, html[data-steplook="stories"] .step-fill { display: none; }
+html[data-steplook="stories"] .step-name { translate: 0 3px; }
+html[data-steplook="stories"] .step-dots { display: flex; position: absolute; left: 12px; right: 12px; top: 5px; gap: 3px; }
+html[data-steplook="stories"] .step-dots i { flex: 1; height: 2px; }
+html[data-steplook="stories"] .step-dots i[data-on] { background: linear-gradient(90deg, rgb(244 243 239 / 0.85) calc(var(--p) * 100%), rgb(244 243 239 / 0.18) 0); }
+
+/* 8 Arrows together: the name, then back and on side by side at its
+   right, like a carousel's control; the short line under the name. */
+html[data-steplook="pair"] .hero-steps { grid-template-columns: auto 28px 28px; column-gap: 0; }
+html[data-steplook="pair"] .step-pick { order: -1; width: calc(13ch + 16px); justify-content: flex-end; padding: 0 10px 0 0; }
+html[data-steplook="pair"] .step-go { width: 28px; height: 28px; border-radius: 8px; }
+html[data-steplook="pair"] .step-pick::after, html[data-steplook="pair"] .step-fill { left: auto; right: 10px; width: 28px; bottom: 4px; height: 1.5px; }
+html[data-steplook="pair"] .step-fill { transform-origin: 0 50%; }
+
+/* 9 Ring round the next arrow: the step's time runs round the button that
+   would skip it, so the wait for the next one is what's shown. */
+html[data-steplook="nextring"] .step-pick::after, html[data-steplook="nextring"] .step-fill { display: none; }
+html[data-steplook="nextring"] .step-go { position: relative; }
+html[data-steplook="nextring"] .step-go > .step-ring { display: block; position: absolute; inset: 4px 2px; width: 28px; height: 28px; }
+html[data-steplook="nextring"] .step-go:hover > .step-ring circle:first-child { stroke: transparent; }
+
+/* 10 Name over its number: the name, and under it "3/12" small in mono
+   with the step's progress as its colour filling in. */
+html[data-steplook="stack"] .step-pick::after, html[data-steplook="stack"] .step-fill { display: none; }
+html[data-steplook="stack"] .step-pick { flex-direction: column; justify-content: center; gap: 1px; height: 40px; }
+html[data-steplook="stack"] .step-name { line-height: 17px; }
+html[data-steplook="stack"] .step-num { display: block; order: 1; font: 500 10.5px/12px var(--mono, ui-monospace, monospace); letter-spacing: 0.04em; font-variant-numeric: tabular-nums;
+  background: linear-gradient(90deg, rgb(244 243 239 / 0.7) calc(var(--p) * 100%), rgb(244 243 239 / 0.3) 0); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; }
+
 /* The list: over the screen, from the name, a round of the steps in two
    mixes; the one playing is ticked. */
 .step-go:focus-visible { outline: 2px solid var(--deck-a, #8fc7ff); outline-offset: 0; }

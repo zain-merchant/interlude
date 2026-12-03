@@ -58,7 +58,7 @@
   <!-- Geist, served from here (no other site to reach before the page can
        draw its text); the Latin file is fetched straight away. -->
   <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=20261202x">
+  <link rel="stylesheet" href="style.css?v=20261202y">
   <script>
     // (The phone preview's frame, opened by this same site with the Tune
     // panel showing; nothing for anyone else.)
@@ -243,6 +243,9 @@
       toggle('btngrainall', { label: 'Grain on Download too', folder: 'Buttons', value: false, apply: (v) => set('btngrainall', v) });
 
       // Controller mode.
+      // The step control's look (style.css, "Step control: looks"): its
+      // name between the arrows tidied, then nine other takes on it.
+      select('steplook', { label: 'Step control', folder: 'Controller', value: 'tuned', options: [['tuned', '1 Tidied: centred, short line'], ['ring', '2 Ring before the name'], ['count', '3 Number and name'], ['dots', '4 A dot a step'], ['pill', '5 In a quiet pill'], ['hover', '6 Name only, arrows on hover'], ['stories', '7 Segments above'], ['pair', '8 Arrows together, right'], ['nextring', '9 Ring round the next arrow'], ['stack', '10 Name over its number'], ['before', 'As it was']], apply: (v) => set('steplook', v === 'before' ? '' : v) });
       select('switchat', { label: 'Switch sits', folder: 'Controller', value: 'mid', options: [['mid', 'Below, centred'], ['belowleft', 'Below, left'], ['above', 'Above, left'], ['abovemid', 'Above, centred']], apply: (v) => { set('switchat', v === 'mid' ? '' : v); fire('try-rec'); } });
       slider('switchpad', { label: 'Switch, padding', folder: 'Controller', value: 6, min: 2, max: 10, step: 1, unit: 'px', apply: (v) => css('--switch-pad', `${v}px`) });
       st.autoAfter = 3;
@@ -966,8 +969,8 @@
              be jumped through). -->
         <div class="hero-steps" role="group" aria-label="What it's showing" hidden>
           <button type="button" class="step-go" data-by="-1" aria-label="Back a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
-          <span class="step-pick"><i class="step-fill" aria-hidden="true"></i><span class="step-name" aria-live="polite"></span></span>
-          <button type="button" class="step-go" data-by="1" aria-label="On a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+          <span class="step-pick"><i class="step-fill" aria-hidden="true"></i><svg class="step-ring" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="6" pathLength="1"/></svg><span class="step-num" aria-hidden="true"></span><span class="step-name" aria-live="polite"></span><span class="step-dots" aria-hidden="true"></span></span>
+          <button type="button" class="step-go" data-by="1" aria-label="On a step"><svg class="step-ring" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.25"/><circle cx="8" cy="8" r="7.25" pathLength="1"/></svg><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
         </div>
       </div>
     </section>
@@ -2019,6 +2022,7 @@
       // "reset" puts back whatever the round changed (its EQ, or its echo).
       const stepsEl = document.querySelector('.hero-steps');
       const stepName = stepsEl.querySelector('.step-name');
+      const stepNum = stepsEl.querySelector('.step-num'), stepDots = stepsEl.querySelector('.step-dots');
       const NAMES = { sync: 'Sync', stems: 'Stems', play: 'Play', eq: 'EQ', crossfade: 'Crossfade', stop: 'Stop', load: 'Load a track', loop: 'Loop', unloop: 'Loop off', fx: 'Echo' };
       const nameOf = (list, i) => {
         const n = list[i];
@@ -2033,6 +2037,12 @@
         stepsEl.hidden = false;
         const name = nameOf(clips.steps, i);
         if (stepName.textContent !== name) stepName.textContent = name;
+        // (For the looks being tried: the step's number, and a dot or a
+        // segment a step with this one's marked.)
+        const n = clips.steps.length;
+        stepNum.textContent = `${i + 1}/${n}`;
+        if (stepDots.childElementCount !== n) stepDots.replaceChildren(...Array.from({ length: n }, () => document.createElement('i')));
+        [...stepDots.children].forEach((d, k) => { d.toggleAttribute('data-done', k < i); d.toggleAttribute('data-on', k === i); });
         stepStarted();
       }
       // The line under the step's name fills from the left as the step
@@ -2041,23 +2051,27 @@
       // frame callbacks), and paused with the clips.
       const fill = stepsEl.querySelector('.step-fill');
       const stillFill = matchMedia('(prefers-reduced-motion: reduce)');
-      let fillAnim = null, fillFrom = 0;
+      let fillAnim = null, pAnim = null, fillFrom = 0;
       function syncFill(force) {
         const p = clips?.place;
         if (!p || !p.len) return;
         const f = Math.min(1, p.t / p.len);
-        if (stillFill.matches) { fill.style.transform = `scaleX(${f})`; return; }
+        if (stillFill.matches) { fill.style.transform = `scaleX(${f})`; stepsEl.style.setProperty('--p', f); return; }
         const done = fillAnim?.effect.getComputedTiming().progress;
         const at = fillAnim ? fillFrom + (1 - fillFrom) * (done ?? 1) : -1;
         if (!force && fillAnim && Math.abs(at - f) < 0.02) {
-          if (p.paused && fillAnim.playState === 'running') fillAnim.pause();
-          else if (!p.paused && fillAnim.playState === 'paused') fillAnim.play();
+          if (p.paused && fillAnim.playState === 'running') { fillAnim.pause(); pAnim?.pause(); }
+          else if (!p.paused && fillAnim.playState === 'paused') { fillAnim.play(); pAnim?.play(); }
           return;
         }
-        fillAnim?.cancel();
+        fillAnim?.cancel(); pAnim?.cancel();
         fillFrom = f;
-        fillAnim = fill.animate([{ transform: `scaleX(${f})` }, { transform: 'scaleX(1)' }], { duration: Math.max(1, (p.len - p.t) * 1000), easing: 'linear', fill: 'forwards' });
-        if (p.paused) fillAnim.pause();
+        const timing = { duration: Math.max(1, (p.len - p.t) * 1000), easing: 'linear', fill: 'forwards' };
+        fillAnim = fill.animate([{ transform: `scaleX(${f})` }, { transform: 'scaleX(1)' }], timing);
+        // (The same as a number, --p, for the ring and segment looks: one
+        // more animation of a registered property, style.css @property.)
+        pAnim = stepsEl.animate([{ '--p': f }, { '--p': 1 }], timing);
+        if (p.paused) { fillAnim.pause(); pAnim.pause(); }
       }
       setInterval(() => { if (!stepsEl.hidden && !document.hidden) syncFill(); }, 500);
       // (A step starts with its clip at 0, before it plays: once more just after.)
