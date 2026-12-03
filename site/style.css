@@ -662,11 +662,23 @@ pre {
    The record's way out goes with it: style.css, the sleeve, and index.html's
    way().) */
 @media (max-width: 960px) {
-  .faq-row { grid-template-columns: 1fr; gap: 40px; }
+  /* (Further below the questions than they are apart: it's the end of
+     the section, not one more answer.) */
+  .faq-row { grid-template-columns: 1fr; gap: 64px; }
   /* (The questions take the page's width, as every section above does;
      cut short at 760px they read as a column missing its other half.) */
   .faq { max-width: none; }
   .founder { position: static; max-width: 520px; }
+}
+/* Between a phone and a wide screen: still beside the questions, as on a
+   wide one (alone in a row under them it looked left over), with the
+   record coming out of the sleeve's foot rather than its side, so it needs
+   no room beside it. */
+@media (min-width: 721px) and (max-width: 960px) {
+  .faq-row { grid-template-columns: minmax(0, 1fr) 312px; gap: 36px; }
+  /* (At the column's left, 12px in from the page's edge: the record's
+     rim, at rest past the sleeve's right edge, then stays on the screen.) */
+  .faq-row > .founder { width: 300px; justify-self: start; }
 }
 details { border-top: 1px solid var(--line); }
 details:last-child { border-bottom: 1px solid var(--line); }
