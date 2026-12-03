@@ -557,14 +557,20 @@ function reset() {
 
 // The size the effects are drawn at: the word's own size, times T.scale.
 // (Pulled past the page's end it's drawn larger, so it takes in the word.)
-const fxEm = () => geo.em * (pull.owns ? Math.max(1.8, T.scale || 1) * (1 + pull.wide * pull.k) : T.scale || 1);
+// (Grown into with the pull, never all at once.)
+const fxEm = () => {
+  const base = T.scale || 1;
+  if (!pull.owns) return geo.em * base;
+  const big = Math.max(1.8, base);
+  return geo.em * (base + (big - base) * Math.min(1, pull.k * 2.5)) * (1 + pull.wide * pull.k);
+};
 
 // Pulled past the end of the page (the rubber band at the bottom, or a
 // trackpad pushing on past it): the light comes up from under the word
 // and rings well up through it, more and faster the further it's pulled.
 // From the page (index.html), each time the pull changes; nothing runs
 // when it isn't pulled.
-const pull = { want: 0, k: 0, x: 0.5, wide: 1, time: 9, owns: false, rings: new Set(), lit: 2.6 };
+const pull = { want: 0, k: 0, x: 0.5, wide: 1, time: 0.3, owns: false, rings: new Set(), lit: 1.2 };
 export function surge(amount, x, wide, lit) {
   pull.want = Math.max(0, Math.min(1, amount || 0));
   if (x != null) pull.x = x;
@@ -587,9 +593,11 @@ function pullStep(dt) {
     Object.assign(hover, { tx: x, ty: y - geo.em * (T.scale || 1) * 0.45 * pull.k, want: 1 });
     // Rings well up along the foot, one after another across it, closer
     // together the harder it's pulled.
+    // (None for the slightest pull, and the first a beat after it starts:
+    // a bounce at the end of a scroll shouldn't set one off.)
     pull.time += dt;
     const every = 0.6 - 0.35 * pull.k;
-    if (pull.time >= every) {
+    if (pull.time >= every && pull.k > 0.12) {
       pull.time = 0;
       pull.n = ((pull.n || 0) + 1) % 5;
       const rx = geo.width * (0.5 + [0, -0.3, 0.3, -0.15, 0.15][pull.n] * (0.4 + 0.6 * pull.k));
@@ -598,7 +606,7 @@ function pullStep(dt) {
   } else if (pull.owns) {
     // Let go: the light and its rings go with the page.
     pull.owns = false;
-    pull.time = 9;
+    pull.time = 0.3;
     hover.want = 0;
     hover.on = 0;
     for (const p of pull.rings) p[2] = -1;
