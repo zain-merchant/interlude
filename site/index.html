@@ -58,7 +58,7 @@
   <!-- Geist, served from here (no other site to reach before the page can
        draw its text); the Latin file is fetched straight away. -->
   <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=20261127a">
+  <link rel="stylesheet" href="style.css?v=20261202y">
   <script>
     // (The phone preview's frame, opened by this same site with the Tune
     // panel showing; nothing for anyone else.)
@@ -222,7 +222,7 @@
       slider('navedge', { label: 'Edge strength', folder: 'Nav', value: 0.09, min: 0, max: 0.2, step: 0.01, apply: (v) => css('--nav-line', `rgb(255 255 255 / ${v})`) });
       select('navglass', { label: 'Surface', folder: 'Nav', value: 'solid', options: [['solid', 'Solid'], ['glass', 'Glass'], ['mixed', 'Solid at the top'], ['light', 'Light blur']], apply: (v) => set('navglass', v === 'solid' ? '' : v) });
       select('navtop', { label: 'Download at the top', folder: 'Nav', value: 'off', options: [['off', 'Hidden'], ['on', 'Shown where it fits']], apply: (v) => { set('navtop', v === 'on' ? 'on' : ''); remeasure(); } });
-      select('navdl', { label: 'Download, look', folder: 'Nav', value: 'ghost', options: [['ghost', 'Outline'], ['pill', 'Pill (before)'], ['text', 'Text'], ['pillround', 'Round pill']], apply: (v) => { set('navdl', v === 'pill' ? '' : v); remeasure(); } });
+      select('navdl', { label: 'Download, look', folder: 'Nav', value: 'pill', options: [['pill', 'Pill'], ['ghost', 'Outline'], ['text', 'Text'], ['pillround', 'Round pill']], apply: (v) => { set('navdl', v === 'pill' ? '' : v); remeasure(); } });
 
       // Wordmark: the letter spacing of "Interlude", everywhere it's written
       // (the nav's is one size drawn smaller once scrolled).
@@ -243,6 +243,9 @@
       toggle('btngrainall', { label: 'Grain on Download too', folder: 'Buttons', value: false, apply: (v) => set('btngrainall', v) });
 
       // Controller mode.
+      // The step control's look (style.css, "Step control: looks"): its
+      // name between the arrows tidied, then nine other takes on it.
+      select('steplook', { label: 'Step control', folder: 'Controller', value: 'tuned', options: [['tuned', '1 Tidied: centred, short line'], ['ring', '2 Ring before the name'], ['count', '3 Number and name'], ['dots', '4 A dot a step'], ['pill', '5 In a quiet pill'], ['hover', '6 Name only, arrows on hover'], ['stories', '7 Segments above'], ['pair', '8 Arrows together, right'], ['nextring', '9 Ring round the next arrow'], ['stack', '10 Name over its number'], ['before', 'As it was']], apply: (v) => set('steplook', v === 'before' ? '' : v) });
       select('switchat', { label: 'Switch sits', folder: 'Controller', value: 'mid', options: [['mid', 'Below, centred'], ['belowleft', 'Below, left'], ['above', 'Above, left'], ['abovemid', 'Above, centred']], apply: (v) => { set('switchat', v === 'mid' ? '' : v); fire('try-rec'); } });
       slider('switchpad', { label: 'Switch, padding', folder: 'Controller', value: 6, min: 2, max: 10, step: 1, unit: 'px', apply: (v) => css('--switch-pad', `${v}px`) });
       st.autoAfter = 3;
@@ -281,6 +284,9 @@
       select('recbg', { label: 'Phone record', folder: 'Record', value: 'sunk', options: [['sunk', 'Sunk'], ['today', 'Full (before)'], ['lower', 'Lower, as was'], ['low', 'Low arc'], ['rim', 'Whole rim'], ['small', 'Small'], ['darker', 'Darker']], apply: (v, first) => { Object.assign(rec, NONE, COMP[v] || {}); recNow(); if (!first) for (const k in part) T.set(`Try: ${LBL[k]}`, rec[part[k][0]]); } });
       const R = [['recx', -300, 300, 2], ['recy', -120, 400, 2], ['reczoom', 0.35, 1.6, 0.01], ['recrings', 0.2, 1.2, 0.01], ['recfade', 0, 700, 5], ['reclen', 0, 700, 5], ['recop', 0.1, 1, 0.05]];
       for (const [k, min, max, step] of R) slider(k, { label: LBL[k], folder: 'Record', value: { ...NONE, ...COMP.sunk }[part[k][0]], min, max, step, apply: (v, first) => { if (first && !q.has(k)) return; rec[part[k][0]] = v; recNow(); } });
+      // How far the hero record lies back, away from you: its far rim lower,
+      // its near edge nearer (hero-fx.js T.lean; 0 is how it was).
+      slider('reclean', { label: 'Hero record, lean back', folder: 'Record', value: 0.4, min: -1, max: 1, step: 0.05, apply: (v) => { st.recLean = +v; fire('try-lean'); } });
       toggle('recboth', { label: 'Apply to desktop too', folder: 'Record', value: false, apply: (v) => { rec.both = v; recNow(); } });
 
       // Phone.
@@ -294,10 +300,10 @@
       select('notephone', { label: 'Phone card', folder: 'Note', value: 'center', options: [['center', 'Centred'], ['right', 'Smaller, at the right']], apply: (v) => set('notephone', v === 'center' ? '' : v) });
 
       // The footer's effect as the page is pulled past its end.
-      st.pull = { max: 1, soon: 0.09, wide: 1.2 };
+      st.pull = { max: 1, soon: 0.25, wide: 1.2 };
       slider('pullmax', { label: 'Pull, at most', folder: 'Footer', value: 1, min: 0.2, max: 1, step: 0.05, apply: (v) => (st.pull.max = v) });
-      slider('pullsoonphone', { label: 'Pull it takes, phone', folder: 'Footer', value: 0.26, min: 0.03, max: 0.6, step: 0.01, apply: (v) => (st.pull.soonTouch = v) });
-      slider('pullsoon', { label: 'Pull it takes, desktop', folder: 'Footer', value: 0.09, min: 0.03, max: 0.6, step: 0.01, apply: (v) => (st.pull.soon = v) });
+      slider('pullsoonphone', { label: 'Pull it takes, phone', folder: 'Footer', value: 0.42, min: 0.03, max: 0.6, step: 0.01, apply: (v) => (st.pull.soonTouch = v) });
+      slider('pullsoon', { label: 'Pull it takes, desktop', folder: 'Footer', value: 0.25, min: 0.03, max: 0.6, step: 0.01, apply: (v) => (st.pull.soon = v) });
       slider('pullwide', { label: 'Pull, spread', folder: 'Footer', value: 1.2, min: 0, max: 3, step: 0.1, apply: (v) => (st.pull.wide = v) });
 
       // Squircle corners.
@@ -945,7 +951,8 @@
           <iframe class="live" title="Interlude mixing one track into the next" tabindex="-1" aria-hidden="true" data-src="demo/hero.html?v=20261120a"></iframe>
         </div>
       </div>
-      <!-- Under the screen: what plays it, the mouse or a controller. -->
+      <!-- Under the screen: what plays it (the mouse or a controller), and the
+           step the video is showing. -->
       <div class="shot-bar">
         <div class="switch" role="radiogroup" aria-label="Play it with" data-mode="mouse">
           <button type="button" role="radio" aria-checked="true" data-mode="mouse">
@@ -957,6 +964,14 @@
           <i class="thumb" aria-hidden="true"></i><i class="grain grain--btn" aria-hidden="true"></i>
         </div>
         <span class="shot-tag">Works with 150+ MIDI controllers</span>
+        <!-- In the middle, under the screen: the step the video is showing,
+             with a step back and on. Only with the recorded clips (they can
+             be jumped through). -->
+        <div class="hero-steps" role="group" aria-label="What it's showing" hidden>
+          <button type="button" class="step-go" data-by="-1" aria-label="Back a step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+          <span class="step-pick"><i class="step-fill" aria-hidden="true"></i><svg class="step-ring" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="6" pathLength="1"/></svg><span class="step-num" aria-hidden="true"></span><span class="step-name" aria-live="polite"></span><span class="step-dots" aria-hidden="true"></span></span>
+          <button type="button" class="step-go" data-by="1" aria-label="On a step"><svg class="step-ring" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.25"/><circle cx="8" cy="8" r="7.25" pathLength="1"/></svg><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+        </div>
       </div>
     </section>
 
@@ -1711,7 +1726,7 @@
   </script>
   <!-- The feature cards' pictures (built from app/demo, see the README).
        Their styles are down here, so the first screen never waits for them. -->
-  <link rel="stylesheet" href="demo/cards.css?v=20261119h1">
+  <link rel="stylesheet" href="demo/cards.css?v=20261202a">
   <script type="module">
     // ...and their script (React and the scenes, about 200 KB) only once the
     // first card is near, so a phone's first screen never waits on it.
@@ -1733,7 +1748,7 @@
     // under it follows; the switch picks mouse or controller.
     (async () => {
       const loaded = new Promise((ok) => (document.readyState === 'complete' ? ok() : addEventListener('load', ok, { once: true })));
-      const fx = await import('./hero-fx.js?v=20261125a').catch(() => null);
+      const fx = await import('./hero-fx.js?v=20261202a').catch(() => null);
       const frame = document.querySelector('.stage-frame');
       const screen = frame.querySelector('.screen');
       const live = frame.querySelector('.live');
@@ -1940,10 +1955,11 @@
         if (demo === 'clips') {
           // (Clips that can't play here leave the screenshot: not the live app,
           // which would cost the most exactly where video won't play.)
-          if (clipsFailed) { showOnly(null); delete frame.dataset.live; return; }
+          if (clipsFailed) { showOnly(null); delete frame.dataset.live; stepsEl.hidden = true; return; }
           return startClips();
         }
         showOnly(live);
+        stepsEl.hidden = true;
         if (!live.getAttribute('src')) live.src = `${live.dataset.src}&mode=${mode}`;
         if (liveReady) frame.dataset.live = '';
         else delete frame.dataset.live;
@@ -1956,9 +1972,10 @@
           clipsHost.setAttribute('aria-hidden', 'true');
           live.after(clipsHost);
           try {
-            const { mountClips } = await import('./hero/clips.js?v=20261126b');
+            const { mountClips } = await import('./hero/clips.js?v=20261202a');
             clips = await mountClips(clipsHost, {
               base: 'hero/clips/', hand: mode, paused: true, log: q.has('log'),
+              onStep: (i) => showStep(i),
               onReady: () => {
                 clipsReady = true;
                 if (demo === 'clips') frame.dataset.live = '';
@@ -1980,6 +1997,7 @@
               // Nothing this browser can play: the screenshot stays.
               onFail: () => {
                 clipsFailed = true;
+                stepsEl.hidden = true;
                 clips?.setPaused(true);
                 delete frame.dataset.live;
               },
@@ -1992,12 +2010,80 @@
           ctlNow();
           clips.setVars(heroVars);
           if (clips.hand !== mode) clips.setHand(mode);
+          showStep(clips.step);
         }
         showOnly(clipsHost);
         if (clipsReady) frame.dataset.live = '';
         else delete frame.dataset.live;
         pauseIfHidden();
       }
+      // Under the video, on its right: the step it's showing, by name, and
+      // a step back and on. The names are the script's (hero.jsx's marks);
+      // "reset" puts back whatever the round changed (its EQ, or its echo).
+      const stepsEl = document.querySelector('.hero-steps');
+      const stepName = stepsEl.querySelector('.step-name');
+      const stepNum = stepsEl.querySelector('.step-num'), stepDots = stepsEl.querySelector('.step-dots');
+      const NAMES = { sync: 'Sync', stems: 'Stems', play: 'Play', eq: 'EQ', crossfade: 'Crossfade', stop: 'Stop', load: 'Load a track', loop: 'Loop', unloop: 'Loop off', fx: 'Echo' };
+      const nameOf = (list, i) => {
+        const n = list[i];
+        if (n !== 'reset') return NAMES[n] ?? n;
+        for (let k = i - 1; k >= 0 && list[k] !== 'load'; k--) if (list[k] === 'eq') return 'EQ back';
+        return 'Echo off';
+      };
+      let shownStep = -1;
+      function showStep(i) {
+        if (!clips || i == null) return;
+        shownStep = i;
+        stepsEl.hidden = false;
+        const name = nameOf(clips.steps, i);
+        if (stepName.textContent !== name) stepName.textContent = name;
+        // (For the looks being tried: the step's number, and a dot or a
+        // segment a step with this one's marked.)
+        const n = clips.steps.length;
+        stepNum.textContent = `${i + 1}/${n}`;
+        if (stepDots.childElementCount !== n) stepDots.replaceChildren(...Array.from({ length: n }, () => document.createElement('i')));
+        [...stepDots.children].forEach((d, k) => { d.toggleAttribute('data-done', k < i); d.toggleAttribute('data-on', k === i); });
+        stepStarted();
+      }
+      // The line under the step's name fills from the left as the step
+      // plays: one linear animation a step, from where it is to its end,
+      // started again only when it's drifted (a check every half second, no
+      // frame callbacks), and paused with the clips.
+      const fill = stepsEl.querySelector('.step-fill');
+      const stillFill = matchMedia('(prefers-reduced-motion: reduce)');
+      let fillAnim = null, pAnim = null, fillFrom = 0;
+      function syncFill(force) {
+        const p = clips?.place;
+        if (!p || !p.len) return;
+        const f = Math.min(1, p.t / p.len);
+        if (stillFill.matches) { fill.style.transform = `scaleX(${f})`; stepsEl.style.setProperty('--p', f); return; }
+        const done = fillAnim?.effect.getComputedTiming().progress;
+        const at = fillAnim ? fillFrom + (1 - fillFrom) * (done ?? 1) : -1;
+        if (!force && fillAnim && Math.abs(at - f) < 0.02) {
+          if (p.paused && fillAnim.playState === 'running') { fillAnim.pause(); pAnim?.pause(); }
+          else if (!p.paused && fillAnim.playState === 'paused') { fillAnim.play(); pAnim?.play(); }
+          return;
+        }
+        fillAnim?.cancel(); pAnim?.cancel();
+        fillFrom = f;
+        const timing = { duration: Math.max(1, (p.len - p.t) * 1000), easing: 'linear', fill: 'forwards' };
+        fillAnim = fill.animate([{ transform: `scaleX(${f})` }, { transform: 'scaleX(1)' }], timing);
+        // (The same as a number, --p, for the ring and segment looks: one
+        // more animation of a registered property, style.css @property.)
+        pAnim = stepsEl.animate([{ '--p': f }, { '--p': 1 }], timing);
+        if (p.paused) { fillAnim.pause(); pAnim.pause(); }
+      }
+      setInterval(() => { if (!stepsEl.hidden && !document.hidden) syncFill(); }, 500);
+      // (A step starts with its clip at 0, before it plays: once more just after.)
+      const stepStarted = () => { syncFill(true); setTimeout(() => syncFill(true), 250); };
+      stepsEl.addEventListener('click', (e) => {
+        if (!clips) return;
+        const b = e.target.closest('.step-go');
+        if (!b) return;
+        // (Picking a step is like picking a hand: no switching by itself after it.)
+        touched = true;
+        clips.goTo((shownStep < 0 ? clips.step : shownStep) + Number(b.dataset.by));
+      });
       const pickDemo = (v) => {
         // (An address that names one, ?hero=app, wins over the panel's default.)
         if ((v !== 'app' && v !== 'clips') || (!go && q.has('hero'))) return;
@@ -2070,7 +2156,15 @@
         // (The feature cards' glint, turned to run from top to bottom: across
         // the controller as it comes in, where it's in view or being brought
         // into it; else down the screen, so the eye goes down to it.)
-        if (how === 'card' && v && (moving || v.share >= 0.5)) { clips?.glint?.(); return; }
+        // With the controller in view, the light goes down the screen first
+        // and on across the controller, as it gets there: the eye follows it
+        // down to the controller.
+        if (how === 'card' && v && (moving || v.share >= 0.5)) {
+          arrive.classList.remove('go'); void arrive.offsetWidth; arrive.classList.add('go');
+          const glide = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--glide-ms')) || 977;
+          setTimeout(() => clips?.glint?.(), 0.62 * 1.9 * glide);
+          return;
+        }
         if (moving || !v || v.share >= 0.5) return;
         arrive.classList.remove('go'); void arrive.offsetWidth; arrive.classList.add('go');
       };
@@ -2226,7 +2320,7 @@
           io.observe(w);
         });
       }
-      const fx = await import('./foot-fx.js?v=20261123e').catch(() => null);
+      const fx = await import('./foot-fx.js?v=20261202a').catch(() => null);
       addEventListener('foot-fit', () => fx?.relayout());
       // Without tune.js (or an older one), each control still applies its default.
       const own = (o) => o.onInput?.(o.value);
@@ -2462,23 +2556,26 @@
       const theme = document.querySelector('meta[name="theme-color"]');
       let near = false;
       let over = 0, wheelPull = 0, wheelAt = 0, decayRaf = 0, shown = false;
-      // Strength from the pull: most of it within a short pull (a rubber
-      // band gives little), then less and less; let go, it goes with the
-      // page.
+      // Strength from the pull, in step with it all the way: a little pull
+      // a little, more pull more, full only at `soon` of the window's
+      // height, so it can be held anywhere between. (Eased in a touch, so
+      // the first few pixels of any bounce barely show.) Let go, it goes
+      // with the page.
       // (Both set in the Try group, Footer.)
-      const pullOf = () => window.tryState?.pull || { max: 1, soon: 0.09, wide: 1.2 };
+      const pullOf = () => window.tryState?.pull || { max: 1, soon: 0.25, wide: 1.2 };
       // (A finger pulls much further than a trackpad, and every flick to the
       // end of the page bounces: on a touch screen the first 14px do nothing,
       // and it takes a longer pull from there.)
       const strength = (px) => {
         const p = pullOf();
-        if (!coarse.matches) return p.max * (1 - Math.exp(-px / (innerHeight * p.soon)));
-        return p.max * (1 - Math.exp(-Math.max(0, px - 14) / (innerHeight * (p.soonTouch ?? 0.26))));
+        const [dead, soon] = coarse.matches ? [14, p.soonTouch ?? 0.42] : [4, p.soon];
+        const t = Math.min(1, Math.max(0, px - dead) / (innerHeight * soon));
+        return p.max * t ** 1.25;
       };
       const apply = () => {
         const px = Math.max(over, wheelPull);
         const k = px > 0 ? strength(px) : 0;
-        fx?.surge?.(k, 0.5, pullOf().wide, coarse.matches ? 1.4 : 2.6);
+        fx?.surge?.(k, 0.5, pullOf().wide, coarse.matches ? 1.1 : 1.2);
         if ((k > 0) !== shown) { shown = k > 0; under?.toggleAttribute('data-on', shown); }
         under?.style.setProperty('--pull', k.toFixed(3));
         log?.(px, k);
@@ -3151,7 +3248,7 @@
       const st = window.tryState || {};
       // (?squircles=off turns it off; the Try group has both controls.)
       if (st.sqOn === false) { stop?.(); stop = null; return; }
-      sqMod ??= await import('./squircles.js?v=20261123h').catch(() => null);
+      sqMod ??= await import('./squircles.js?v=20261202a').catch(() => null);
       if (!sqMod) return;
       stop?.();
       document.documentElement.dataset.squircles = String(Math.max(0, Math.min(100, st.smooth ?? 60)));

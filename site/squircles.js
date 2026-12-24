@@ -35,9 +35,13 @@ const FAR = 240; // the outer rect's reach past the element: room for shadows an
 // shapes itself as they morph (index.html); the grain over a button, which
 // takes the button's shape (style.css); the hero's glow, light with no edge;
 // the Tune panel. In the native way also the phone menu's pieces, shaped by
-// style.css, and in the path way the hero's frame, which clips itself while
-// the app plays (its picture, its edge and the app in it are done).
-const SKIP = 'svg, svg *, .grain, .glow, .nav-glass, .nav-edge, .dialkit-root, .dialkit-root *, [class*="dialkit"], [class*="dialkit"] *';
+// style.css.
+// The hero's screen and everything in it: the screenshot and the recorded
+// clips are pictures of the app, its plain round corner (28px) drawn in,
+// with black behind it, so the frame they're shown in keeps that corner;
+// smoothed, its curve parted from theirs and the black showed past the
+// app's edge at each corner.
+const SKIP = 'svg, svg *, .grain, .glow, .nav-glass, .nav-edge, .dialkit-root, .dialkit-root *, [class*="dialkit"], [class*="dialkit"] *, .screen, .screen *';
 const SELF_NATIVE = '.menu, .menu-sheet, .nav-rim i';
 const SELF_PATH = '.screen';
 // When an element that draws nothing at rest may start to.

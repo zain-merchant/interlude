@@ -133,6 +133,11 @@ const T = {
   speck: 'hyphen',
   twistRate: 12, twistMax: 20, twistEase: 0.6, // scrolling twists it: degrees per 1000px, at most, settling in s
   dragTilt: 0.35, // how far dragging on the record tips it (0: not at all)
+  // How far it lies back, away from the viewer: its far rim lower and its
+  // near edge nearer, with the horizon closer to match. 0 is as it was; 1
+  // lies back about as far as it goes; under 0 it stands up toward you.
+  // (One slider: Tune, Try, Record: "Hero record, lean back".)
+  lean: 0.4,
   dust: 0, away: 1, awayB: 1, dustSize: 1, dustSoft: 0.5, dustGlow: 1, dustGlowSize: 1, dustBright: 1, dustLight: 1, dustVariety: 0.6, dustFibres: 0.5, // natural dust, on top of the rest (see uNat)
   bfStart: -110, bfEnd: 0, bfCurve: 'linear', bfShape: 'line', bfWidth: 0.6, bfCentre: -400, bfMid: 0.75,
   size: 1, up: 0, reach: 1, warp: 'none', warpAmt: 0.5, tint: 0, hover: 'arc', still: 1.2,
@@ -160,7 +165,7 @@ const MOVERS = { light: ['light'], cone: ['cone'], angle: ['angle'], colour: ['c
 // How each hover follows the pointer: a spring's stiffness and damping (as
 // the footer's do). Under 1 it overshoots a touch. (The arc eases instead.)
 const SPRING = { lamp: [42, 0.9], prism: [90, 1], spectrum: [90, 1], litarc: [90, 1], glass: [70, 0.9], glassprism: [70, 0.9] };
-const horizon = () => HORIZON / T.persp;
+const horizon = () => HORIZON / (T.persp * (1 + 0.5 * T.lean));
 // The lamp drifts this far either way (radians), once every this many seconds.
 const DRIFT = 0.32;
 const DRIFT_S = 22;
@@ -2431,7 +2436,8 @@ function layout(now) {
   const hz = horizon() * k;
   const d0 = cy + hz;
   // (Moved, or drawn larger or smaller, the rim keeps its place on the disc.)
-  const rimY = cy - (s.height * 0.14 + (REF_TOP - RIM_TOP) * k) * adj.zoom;
+  // (Leaning back brings the far rim down toward the centre.)
+  const rimY = cy - (s.height * 0.14 + (REF_TOP - RIM_TOP) * k) * adj.zoom * (1 - 0.4 * T.lean);
   const tilt = Math.max(0.2, ((d0 / (rimY + hz) - 1) * d0) / R);
   // The hero's buttons, so nothing shows through them.
   const holes = [...document.querySelectorAll('.hero .btn')].slice(0, 4).map((b) => {
@@ -2448,7 +2454,7 @@ function layout(now) {
   const end = bar && next && next.top > bar.bottom ? next.top - c.top : s.bottom - c.top + 180;
   // The app's screen, where the pointer isn't on the record.
   const box = { l: s.left - c.left, r: s.right - c.left, t: s.top - c.top, b: s.bottom - c.top };
-  const key = [c.width, c.height, Math.round(cx), Math.round(cy), Math.round(end), adj.zoom, adj.rings, adj.fadeAt, adj.fadeLen, T.drop, T.persp, T.size, T.up, T.reach, T.warp, T.warpAmt, T.fadeAt, T.fadeLen, T.songLen, T.bfStart, T.bfEnd, T.bfCurve, T.bfShape, T.bfWidth, T.bfCentre, T.bfMid].join();
+  const key = [c.width, c.height, Math.round(cx), Math.round(cy), Math.round(end), adj.zoom, adj.rings, adj.fadeAt, adj.fadeLen, T.drop, T.persp, T.lean, T.size, T.up, T.reach, T.warp, T.warpAmt, T.fadeAt, T.fadeLen, T.songLen, T.bfStart, T.bfEnd, T.bfCurve, T.bfShape, T.bfWidth, T.bfCentre, T.bfMid].join();
   gl.uniform4fv(U.uHoles, new Float32Array([...holes.flat(), ...new Array(16 - holes.length * 4).fill(0)]));
   gl.uniform1f(U.uHoleCount, holes.length);
   holesNow.list = new Float32Array([...holes.flat(), ...new Array(16 - holes.length * 4).fill(0)]);
@@ -4224,3 +4230,13 @@ try {
   console.warn('hero-fx:', err);
 }
 export { T, VINYLS, SHAPES, again as relayout };
+
+// Tune, Try, Record: how far the hero record lies back (T.lean).
+// (Read once now too: the panel may have set it before this loaded.)
+const leanNow = () => {
+  const v = window.tryState?.recLean;
+  if (!Number.isFinite(v) || v === T.lean) return;
+  T.lean = v; geo = null; wake();
+};
+addEventListener('try-lean', leanNow);
+leanNow();
